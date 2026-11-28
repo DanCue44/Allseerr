@@ -11,6 +11,7 @@ import {
   getAudiobookVersionsMode,
   isAudiobookVersion,
 } from '@server/constants/audiobookVersion';
+import { isServiceBookId } from '@server/constants/bookIds';
 import {
   getBookLanguageName,
   isBookLanguage,
@@ -22,7 +23,7 @@ import {
   describeBookRecording,
   isBookRecordingKind,
 } from '@server/constants/bookRecording';
-import { isTalearrService } from '@server/constants/bookService';
+import { isTalearrService, usesChaptarr } from '@server/constants/bookService';
 import {
   MediaRequestMonitorMode,
   MediaRequestStatus,
@@ -87,6 +88,10 @@ import overrideRules, {
 } from '@server/lib/overrideRules';
 import { Permission } from '@server/lib/permissions';
 import { getAvailableSeasonNumbers } from '@server/lib/seasonRollover';
+import {
+  getServiceBook,
+  getServiceBookSubjects,
+} from '@server/lib/serviceBooks';
 import { getSettings } from '@server/lib/settings';
 import {
   getRecordingTarget,
@@ -141,6 +146,7 @@ export class InvalidBookLanguageError extends Error {}
 export class InvalidRecordingRequestError extends Error {}
 export class InvalidAudiobookVersionError extends Error {}
 export class InvalidComicRequestError extends Error {}
+export class InvalidBookRequestError extends Error {}
 
 type MediaRequestOptions = {
   isAutoRequest?: boolean;
@@ -1180,16 +1186,42 @@ export class MediaRequest {
     // Makes sure the work exists before anything is saved. A merged work is
     // requested as the work it was merged into.
     // A bulk request looks it up only when its genres have to be checked.
-    const work =
-      options.skipMetadataLookup &&
-      !MediaRequest.hasBlockedGenres('book', user, requestUser, options)
-        ? null
-        : await new OpenLibrary().getWork(String(requestBody.mediaId));
-    const olId = work ? getOlId(work.key) : String(requestBody.mediaId);
+    const mediaId = String(requestBody.mediaId);
+    const needsLookup =
+      !options.skipMetadataLookup ||
+      MediaRequest.hasBlockedGenres('book', user, requestUser, options);
+    let olId = mediaId;
+    let subjects: string[] | undefined;
+
+    if (isServiceBookId(mediaId)) {
+      // A book found through the book service's lookup, sent there as that
+      // exact work, so it needs that service
+      if (!usesChaptarr(getSettings().bookService)) {
+        throw new InvalidBookRequestError(
+          'This book can only be requested while book requests go to Talearr or Chaptarr.'
+        );
+      }
+
+      if (needsLookup) {
+        const serviceBook = await getServiceBook(mediaId);
+
+        if (!serviceBook) {
+          throw new InvalidBookRequestError(
+            `The book service has no book ${mediaId}.`
+          );
+        }
+
+        subjects = getServiceBookSubjects(serviceBook);
+      }
+    } else if (needsLookup) {
+      const work = await new OpenLibrary().getWork(mediaId);
+      olId = getOlId(work.key);
+      subjects = work.subjects;
+    }
 
     MediaRequest.checkBlockedGenres(
       'book',
-      work?.subjects,
+      subjects,
       user,
       requestUser,
       options,
@@ -1200,7 +1232,7 @@ export class MediaRequest {
     // and their requests wait for someone who manages requests
     const ageLimit = await MediaRequest.getRequestAgeLimit(requestUser);
 
-    if (!canRequestWork(ageLimit, work?.subjects)) {
+    if (!canRequestWork(ageLimit, subjects)) {
       throw new RequestPermissionError(
         'This book is written for adults, and your account has an age limit.'
       );

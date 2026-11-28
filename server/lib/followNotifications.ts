@@ -1,5 +1,6 @@
 import MusicBrainz from '@server/api/musicbrainz';
 import OpenLibrary, { getOlId } from '@server/api/openlibrary';
+import { isServiceBookId } from '@server/constants/bookIds';
 import { FollowType, MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import type Media from '@server/entity/Media';
@@ -100,7 +101,13 @@ const getCredits = async (
     };
   }
 
-  if (media.mediaType === MediaType.BOOK && media.olId) {
+  // Books found through the book service's lookup have no OpenLibrary
+  // authors to follow
+  if (
+    media.mediaType === MediaType.BOOK &&
+    media.olId &&
+    !isServiceBookId(media.olId)
+  ) {
     const work = await new OpenLibrary().getWork(media.olId);
 
     return {

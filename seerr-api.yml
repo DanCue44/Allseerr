@@ -2633,7 +2633,7 @@ components:
       properties:
         id:
           type: string
-          description: OpenLibrary work ID
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
           example: OL45804W
         mediaType:
           type: string
@@ -11630,6 +11630,8 @@ paths:
         Returns a list of movies, TV shows, or people a JSON object. When a Lidarr server is configured, the first page also holds matching albums and artists from MusicBrainz, and when LazyLibrarian is configured, matching books and authors from OpenLibrary.
 
         With `type=music` only albums and artists are returned, and with `type=book` only books, plus authors on the first page.
+
+        While book requests go to Talearr or Chaptarr, the first page of books also asks its book lookup (within about 4 seconds, answers kept for 15 minutes) and adds the books OpenLibrary did not return after OpenLibrary's. Such a book has the Talearr / Chaptarr work ID as its `id`, such as `hc:194793`, unless Allseerr already tracks its work or the lookup names its OpenLibrary work.
       tags:
         - search
       parameters:
@@ -13231,7 +13233,7 @@ paths:
                   oneOf:
                     - type: number
                     - type: string
-                  description: TMDB ID for movies and series, MusicBrainz release group ID for music, OpenLibrary work ID for books, comic ID (such as `al-30013`) for comic and manga series
+                  description: TMDB ID for movies and series, MusicBrainz release group ID for music, OpenLibrary work ID for books (or the Talearr / Chaptarr work ID, such as `hc:194793`, of a book found through that lookup, which is then sent there as that work and needs Talearr or Chaptarr as the book service), comic ID (such as `al-30013`) for comic and manga series
                   example: 123
                 tvdbId:
                   type: number
@@ -14353,14 +14355,14 @@ paths:
   /book/{bookId}:
     get:
       summary: Get book details
-      description: Returns book details from OpenLibrary in a JSON object, with its cover, subjects and request status. Merged works resolve to the work they were merged into.
+      description: Returns book details from OpenLibrary in a JSON object, with its cover, subjects and request status. Merged works resolve to the work they were merged into. A book found through the Talearr or Chaptarr lookup (a prefixed work ID such as `hc:194793`) is read from that lookup instead; its authors have an empty `id`, and the answer is 404 while book requests do not go to Talearr or Chaptarr.
       tags:
         - books
       parameters:
         - in: path
           name: bookId
           required: true
-          description: OpenLibrary work ID
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
           schema:
             type: string
             example: OL45804W
@@ -14382,7 +14384,7 @@ paths:
         - in: path
           name: bookId
           required: true
-          description: OpenLibrary work ID
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
           schema:
             type: string
             example: OL45804W
@@ -14407,7 +14409,7 @@ paths:
         - in: path
           name: bookId
           required: true
-          description: OpenLibrary work ID
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
           schema:
             type: string
             example: OL45804W
@@ -14421,7 +14423,7 @@ paths:
   /book/audiobook-availability:
     post:
       summary: Get audiobook availability of several books
-      description: Returns whether Audible lists audiobook editions of up to 50 books, keyed by OpenLibrary work ID. Books with an invalid ID or no title are left out.
+      description: Returns whether Audible lists audiobook editions of up to 50 books, keyed by OpenLibrary work ID or Talearr / Chaptarr work ID. Books with an invalid ID or no title are left out.
       tags:
         - books
       requestBody:
@@ -14470,7 +14472,7 @@ paths:
         - in: path
           name: bookId
           required: true
-          description: OpenLibrary work ID
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
           schema:
             type: string
             example: OL45804W
@@ -14484,7 +14486,7 @@ paths:
   /book/ebook-availability:
     post:
       summary: Get ebook availability of several books
-      description: Returns whether Google Books lists ebook editions of up to 50 books, keyed by OpenLibrary work ID. Books with an invalid ID or no title are left out. Without a Google Books API key, every book reports null and Google is not asked.
+      description: Returns whether Google Books lists ebook editions of up to 50 books, keyed by OpenLibrary work ID or Talearr / Chaptarr work ID. Books with an invalid ID or no title are left out. Without a Google Books API key, every book reports null and Google is not asked.
       tags:
         - books
       requestBody:

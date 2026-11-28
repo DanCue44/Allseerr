@@ -4,17 +4,23 @@ import type { EbookAvailability } from '@server/api/googlebooks';
 import { getGoogleBooks } from '@server/api/googlebooks';
 import OpenLibrary, { WORK_ID_REGEX, getOlId } from '@server/api/openlibrary';
 import type { OlSearchDoc } from '@server/api/openlibrary/interfaces';
+import { isServiceBookId } from '@server/constants/bookIds';
 import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import MetadataBookAudio from '@server/entity/MetadataBookAudio';
 import { getAudiobookshelfLinks } from '@server/lib/audiobookshelfItem';
 import { getGrimmoryLinks, grimmoryServes } from '@server/lib/grimmoryItem';
+import {
+  getServiceBook,
+  getServiceBookTitleAndAuthors,
+  mapServiceBookDetails,
+} from '@server/lib/serviceBooks';
 import { getSettings } from '@server/lib/settings';
 import { getBookRecordings } from '@server/lib/talearrRecordings';
 import { isOnUserWatchlist } from '@server/lib/watchlistStatus';
 import logger from '@server/logger';
-import type { AudiobookEdition } from '@server/models/Book';
+import type { AudiobookEdition, BookDetails } from '@server/models/Book';
 import { mapBookDetails } from '@server/models/Book';
 import { Router } from 'express';
 
@@ -24,6 +30,13 @@ const bookRoutes = Router();
 const MAX_AUTHOR_LOOKUPS = 5;
 // Books asked about in one availability call, a page of cards
 const MAX_AVAILABILITY_BATCH = 50;
+
+/**
+ * Whether an id names a book: an OpenLibrary work id, or the work id of a
+ * book found through the book service's lookup
+ */
+const isBookId = (id: unknown): id is string =>
+  typeof id === 'string' && (WORK_ID_REGEX.test(id) || isServiceBookId(id));
 
 const splitAuthors = (author?: unknown): string[] =>
   typeof author === 'string'
@@ -57,8 +70,7 @@ const getAvailabilityBooks = (
 
   return books.filter(
     (book): book is AvailabilityBook =>
-      typeof book?.olId === 'string' &&
-      WORK_ID_REGEX.test(book.olId) &&
+      isBookId(book?.olId) &&
       typeof book.title === 'string' &&
       !!book.title.trim()
   );
@@ -70,6 +82,16 @@ const getAvailabilityBooks = (
 const getWorkTitleAndAuthors = async (
   olId: string
 ): Promise<{ title: string; authors: string[] }> => {
+  if (isServiceBookId(olId)) {
+    const book = await getServiceBookTitleAndAuthors(olId);
+
+    if (!book) {
+      throw new Error(`The book service has no book ${olId}`);
+    }
+
+    return book;
+  }
+
   const openLibrary = new OpenLibrary();
   const summary = await openLibrary
     .getWorkSummary(olId)
@@ -147,7 +169,7 @@ bookRoutes.post<never, Record<string, EbookAvailability>, AvailabilityBody>(
  * Whether Audible lists an audiobook edition of a book
  */
 bookRoutes.get<{ id: string }>('/:id/audiobook', async (req, res, next) => {
-  if (!WORK_ID_REGEX.test(req.params.id)) {
+  if (!isBookId(req.params.id)) {
     return next({ status: 404, message: 'Book not found.' });
   }
 
@@ -173,7 +195,7 @@ bookRoutes.get<{ id: string }>('/:id/audiobook', async (req, res, next) => {
  * without asking anything while no Google Books API key is set.
  */
 bookRoutes.get<{ id: string }>('/:id/ebook', async (req, res, next) => {
-  if (!WORK_ID_REGEX.test(req.params.id)) {
+  if (!isBookId(req.params.id)) {
     return next({ status: 404, message: 'Book not found.' });
   }
 
@@ -211,7 +233,7 @@ bookRoutes.get<{ id: string }>('/:id/recordings', async (req, res, next) => {
     return next({ status: 403, message: 'Not signed in.' });
   }
 
-  if (!WORK_ID_REGEX.test(req.params.id)) {
+  if (!isBookId(req.params.id)) {
     return next({ status: 404, message: 'Book not found.' });
   }
 
@@ -252,49 +274,79 @@ const getSavedAudiobookEdition = async (
 };
 
 /**
- * Book details, by OpenLibrary work id
+ * Book details, by OpenLibrary work id or by the work id of a book found
+ * through the book service's lookup
  */
 bookRoutes.get<{ id: string }>('/:id', async (req, res, next) => {
-  if (!WORK_ID_REGEX.test(req.params.id)) {
+  if (!isBookId(req.params.id)) {
     return next({ status: 404, message: 'Book not found.' });
   }
 
   const openLibrary = new OpenLibrary();
 
   try {
-    const work = await openLibrary.getWork(req.params.id);
-    const workId = getOlId(work.key);
+    let book: BookDetails;
+    let media: Media | undefined;
+    let audiobookEdition: AudiobookEdition | null;
+    let workId: string;
 
-    // The summary only adds facts, the book renders without it
-    const [summary, media, audiobookEdition] = await Promise.all([
-      openLibrary
-        .getWorkSummary(workId)
-        .catch((): OlSearchDoc | undefined => undefined),
-      Media.getMedia(workId, MediaType.BOOK),
-      getSavedAudiobookEdition(workId),
-    ]);
+    if (isServiceBookId(req.params.id)) {
+      // A book only the book service knows, read from its lookup
+      workId = req.params.id;
+      const [serviceBook, serviceMedia, savedEdition] = await Promise.all([
+        getServiceBook(workId),
+        Media.getMedia(workId, MediaType.BOOK),
+        getSavedAudiobookEdition(workId),
+      ]);
 
-    // The search summary names the authors, the work record only links them
-    const authors = summary?.author_key?.length
-      ? undefined
-      : await Promise.all(
-          (work.authors ?? [])
-            .slice(0, MAX_AUTHOR_LOOKUPS)
-            .map(async ({ author }) => {
-              const id = getOlId(author.key);
-              const record = await openLibrary
-                .getAuthor(id)
-                .catch(() => undefined);
+      if (!serviceBook) {
+        return next({ status: 404, message: 'Book not found.' });
+      }
 
-              return { id, name: record?.name ?? '' };
-            })
-        );
+      media = serviceMedia;
+      audiobookEdition = savedEdition;
+      book = mapServiceBookDetails(
+        workId,
+        serviceBook,
+        media?.filter(req.user)
+      );
+    } else {
+      const work = await openLibrary.getWork(req.params.id);
+      workId = getOlId(work.key);
 
-    const book = mapBookDetails(work, {
-      summary,
-      authors,
-      media: media?.filter(req.user),
-    });
+      // The summary only adds facts, the book renders without it
+      let summary: OlSearchDoc | undefined;
+      [summary, media, audiobookEdition] = await Promise.all([
+        openLibrary
+          .getWorkSummary(workId)
+          .catch((): OlSearchDoc | undefined => undefined),
+        Media.getMedia(workId, MediaType.BOOK),
+        getSavedAudiobookEdition(workId),
+      ]);
+
+      // The search summary names the authors, the work record only links
+      // them
+      const authors = summary?.author_key?.length
+        ? undefined
+        : await Promise.all(
+            (work.authors ?? [])
+              .slice(0, MAX_AUTHOR_LOOKUPS)
+              .map(async ({ author }) => {
+                const id = getOlId(author.key);
+                const record = await openLibrary
+                  .getAuthor(id)
+                  .catch(() => undefined);
+
+                return { id, name: record?.name ?? '' };
+              })
+          );
+
+      book = mapBookDetails(work, {
+        summary,
+        authors,
+        media: media?.filter(req.user),
+      });
+    }
 
     // Links wait a moment at most for Audiobookshelf and Grimmory, see
     // LOOKUP_BUDGET. Formats Grimmory serves link there instead.

@@ -34,6 +34,7 @@ import {
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
 import { ArrowDownTrayIcon, PlayIcon } from '@heroicons/react/24/solid';
+import { isServiceBookId } from '@server/constants/bookIds';
 import { IssueStatus } from '@server/constants/issue';
 import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
 import type { BookDetails as BookDetailsType } from '@server/models/Book';
@@ -252,10 +253,21 @@ const BookDetails = ({ book }: BookDetailsProps) => {
     { title: messages.times, items: data.subjectTimes },
   ].filter((group) => group.items.length > 0);
 
+  // Books found through the book service's lookup are not on OpenLibrary
+  const fromBookService = isServiceBookId(data.olId);
+
+  // Authors without an OpenLibrary page lead to a search for their name
   const authorLinks = data.authors.map((author, index) => (
-    <Fragment key={`author-${author.id}`}>
+    <Fragment key={`author-${author.id || author.name}-${index}`}>
       {index > 0 && ', '}
-      <Link href={`/author/${author.id}`} className="hover:underline">
+      <Link
+        href={
+          author.id
+            ? `/author/${author.id}`
+            : `/search?query=${encodeURIComponent(author.name)}`
+        }
+        className="hover:underline"
+      >
         {author.name || author.id}
       </Link>
     </Fragment>
@@ -421,27 +433,33 @@ const BookDetails = ({ book }: BookDetailsProps) => {
               </span>
             </Button>
           )}
-          {data.mediaInfo?.status !== MediaStatus.BLOCKLISTED && (
-            <WatchlistButton
+          {/* Watchlists, favorites and the blocklist hold OpenLibrary works */}
+          {!fromBookService &&
+            data.mediaInfo?.status !== MediaStatus.BLOCKLISTED && (
+              <WatchlistButton
+                mediaType="book"
+                id={data.olId}
+                title={data.title}
+                onUserWatchlist={data.onUserWatchlist}
+              />
+            )}
+          {!fromBookService && (
+            <FavoriteButton
               mediaType="book"
               id={data.olId}
               title={data.title}
-              onUserWatchlist={data.onUserWatchlist}
+              className="ml-2 first:ml-0"
             />
           )}
-          <FavoriteButton
-            mediaType="book"
-            id={data.olId}
-            title={data.title}
-            className="ml-2 first:ml-0"
-          />
-          <BlocklistButton
-            mediaType="book"
-            id={data.olId}
-            title={data.title}
-            media={data.mediaInfo}
-            onUpdate={() => revalidate()}
-          />
+          {!fromBookService && (
+            <BlocklistButton
+              mediaType="book"
+              id={data.olId}
+              title={data.title}
+              media={data.mediaInfo}
+              onUpdate={() => revalidate()}
+            />
+          )}
           <NotifyMeButton
             media={data.mediaInfo}
             title={data.title}
@@ -599,16 +617,18 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                 </span>
               </div>
             )}
-            <div className="media-fact">
-              <a
-                href={`https://openlibrary.org/works/${data.olId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="hover:text-gray-100"
-              >
-                {intl.formatMessage(messages.openinopenlibrary)}
-              </a>
-            </div>
+            {!fromBookService && (
+              <div className="media-fact">
+                <a
+                  href={`https://openlibrary.org/works/${data.olId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-gray-100"
+                >
+                  {intl.formatMessage(messages.openinopenlibrary)}
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </div>

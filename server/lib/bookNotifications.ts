@@ -3,6 +3,12 @@ import OpenLibrary, {
   getOlId,
   getOlText,
 } from '@server/api/openlibrary';
+import { isServiceBookId } from '@server/constants/bookIds';
+import {
+  getServiceBook,
+  getServiceBookAuthor,
+  getServiceBookCover,
+} from '@server/lib/serviceBooks';
 import { truncate } from 'lodash';
 
 export interface BookNotificationDetails {
@@ -12,6 +18,39 @@ export interface BookNotificationDetails {
   authorName: string;
 }
 
+const shortDescription = (description?: string): string | undefined =>
+  description
+    ? truncate(description, {
+        length: 500,
+        separator: /\s/,
+        omission: '…',
+      })
+    : undefined;
+
+/**
+ * The details of a book found through the book service's lookup. A book
+ * the lookup cannot read any more is named by its id, so the notification
+ * still goes out.
+ */
+const getServiceBookNotificationDetails = async (
+  id: string
+): Promise<BookNotificationDetails> => {
+  const book = await getServiceBook(id).catch(() => undefined);
+  const authorName = (book && getServiceBookAuthor(book)) || 'Unknown Author';
+  const year = Number(book?.releaseDate?.slice(0, 4)) || undefined;
+
+  return {
+    subject: `${book?.title ?? id} by ${authorName}${year ? ` (${year})` : ''}`,
+    message: shortDescription(
+      typeof book?.overview === 'string'
+        ? book.overview.replace(/<[^>]+>/g, '').trim() || undefined
+        : undefined
+    ),
+    image: (book && getServiceBookCover(book)) ?? undefined,
+    authorName,
+  };
+};
+
 /**
  * Builds the subject, message and cover of a book notification: the title
  * and authors, the description and the cover
@@ -19,6 +58,10 @@ export interface BookNotificationDetails {
 export const getBookNotificationDetails = async (
   olId: string
 ): Promise<BookNotificationDetails> => {
+  if (isServiceBookId(olId)) {
+    return getServiceBookNotificationDetails(olId);
+  }
+
   const openLibrary = new OpenLibrary();
 
   const work = await openLibrary.getWork(olId);
@@ -42,13 +85,7 @@ export const getBookNotificationDetails = async (
     subject: `${work.title} by ${authorName || 'Unknown Author'}${
       year ? ` (${year})` : ''
     }`,
-    message: description
-      ? truncate(description, {
-          length: 500,
-          separator: /\s/,
-          omission: '…',
-        })
-      : undefined,
+    message: shortDescription(description),
     image:
       getCoverUrl(
         work.covers?.find((cover) => cover > 0) ?? summary?.cover_i,

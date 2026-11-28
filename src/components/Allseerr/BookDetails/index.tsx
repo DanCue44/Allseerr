@@ -55,6 +55,10 @@ import {
   ExclamationTriangleIcon,
   PlayIcon,
 } from '@heroicons/react/24/outline';
+import {
+  getServiceBookSource,
+  isServiceBookId,
+} from '@server/constants/bookIds';
 import { IssueStatus } from '@server/constants/issue';
 import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
 import type {
@@ -89,6 +93,8 @@ const messages = defineMessages('components.Allseerr.BookDetails', {
   people: 'People',
   times: 'Times',
   openlibraryid: 'OpenLibrary ID',
+  sourceid: '{source} ID',
+  bookserviceid: 'Book Service ID',
   viewrequest: 'View {format} Request',
   managebook: 'Manage Book',
   readinaudiobookshelf: 'Read in Audiobookshelf',
@@ -213,11 +219,23 @@ const BookDetails = ({ book }: BookDetailsProps) => {
     .filter(Boolean)
     .join(', ');
 
+  // Books found through the book service's lookup are not on OpenLibrary
+  const fromBookService = isServiceBookId(data.olId);
+  const bookSource = getServiceBookSource(data.olId);
+
+  // Authors without an OpenLibrary page lead to a search for their name
   const authorLinks = (className: string) =>
     data.authors.map((author, index) => (
-      <Fragment key={`author-${author.id}`}>
+      <Fragment key={`author-${author.id || author.name}-${index}`}>
         {index > 0 && ', '}
-        <Link href={`/author/${author.id}`} className={className}>
+        <Link
+          href={
+            author.id
+              ? `/author/${author.id}`
+              : `/search?query=${encodeURIComponent(author.name)}`
+          }
+          className={className}
+        >
           {author.name || author.id}
         </Link>
       </Fragment>
@@ -290,11 +308,15 @@ const BookDetails = ({ book }: BookDetailsProps) => {
           },
         ]
       : []),
-    {
-      key: 'openlibrary',
-      href: `https://openlibrary.org/works/${data.olId}`,
-      label: 'OpenLibrary',
-    },
+    ...(fromBookService
+      ? []
+      : [
+          {
+            key: 'openlibrary',
+            href: `https://openlibrary.org/works/${data.olId}`,
+            label: 'OpenLibrary',
+          },
+        ]),
     ...data.links
       .filter(
         (link, index, links) =>
@@ -550,29 +572,35 @@ const BookDetails = ({ book }: BookDetailsProps) => {
               </span>
             </Button>
           )}
-          {data.mediaInfo?.status !== MediaStatus.BLOCKLISTED && (
-            <WatchlistButton
+          {/* Watchlists, favorites and the blocklist hold OpenLibrary works */}
+          {!fromBookService &&
+            data.mediaInfo?.status !== MediaStatus.BLOCKLISTED && (
+              <WatchlistButton
+                mediaType="book"
+                id={data.olId}
+                title={data.title}
+                onUserWatchlist={data.onUserWatchlist}
+                ambient
+              />
+            )}
+          {!fromBookService && (
+            <FavoriteButton
               mediaType="book"
               id={data.olId}
               title={data.title}
-              onUserWatchlist={data.onUserWatchlist}
+              className={pillIcon}
+            />
+          )}
+          {!fromBookService && (
+            <BlocklistButton
+              mediaType="book"
+              id={data.olId}
+              title={data.title}
+              media={data.mediaInfo}
+              onUpdate={() => revalidate()}
               ambient
             />
           )}
-          <FavoriteButton
-            mediaType="book"
-            id={data.olId}
-            title={data.title}
-            className={pillIcon}
-          />
-          <BlocklistButton
-            mediaType="book"
-            id={data.olId}
-            title={data.title}
-            media={data.mediaInfo}
-            onUpdate={() => revalidate()}
-            ambient
-          />
           <NotifyMeButton
             media={data.mediaInfo}
             title={data.title}
@@ -741,16 +769,30 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                     {data.languages.slice(0, 5).join(', ').toUpperCase()}
                   </DetailRow>
                 )}
-                <DetailRow label={intl.formatMessage(messages.openlibraryid)}>
-                  <a
-                    href={`https://openlibrary.org/works/${data.olId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono text-xs hover:text-as-ink hover:underline"
+                {fromBookService ? (
+                  <DetailRow
+                    label={
+                      bookSource
+                        ? intl.formatMessage(messages.sourceid, {
+                            source: bookSource,
+                          })
+                        : intl.formatMessage(messages.bookserviceid)
+                    }
                   >
-                    {data.olId}
-                  </a>
-                </DetailRow>
+                    <span className="font-mono text-xs">{data.olId}</span>
+                  </DetailRow>
+                ) : (
+                  <DetailRow label={intl.formatMessage(messages.openlibraryid)}>
+                    <a
+                      href={`https://openlibrary.org/works/${data.olId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-xs hover:text-as-ink hover:underline"
+                    >
+                      {data.olId}
+                    </a>
+                  </DetailRow>
+                )}
               </div>
               <LinkChips links={externalLinks} />
             </Card>

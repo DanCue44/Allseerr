@@ -12,6 +12,7 @@ import {
   isMonitoredFor,
   uniqueEditions,
 } from '@server/api/servarr/chaptarr';
+import { isServiceBookId } from '@server/constants/bookIds';
 import type { BookLanguage } from '@server/constants/bookLanguages';
 import { BOOK_LANGUAGE_ANY } from '@server/constants/bookLanguages';
 import { getRepository } from '@server/datasource';
@@ -77,7 +78,7 @@ export interface ChaptarrBookResult {
 const normalizeIsbn = (isbn: string): string =>
   isbn.replace(/[^0-9Xx]/g, '').toUpperCase();
 
-const titleKeys = (title = ''): string[] => {
+export const titleKeys = (title = ''): string[] => {
   const full = normalizeBookTitle(title);
   // Subtitles are often left out by one of the sources
   const main = normalizeBookTitle(title.split(':')[0]);
@@ -153,6 +154,31 @@ export const pickChaptarrMatch = (
           Number(hasEditionIn(a, wanted.language)) ||
         (b.ratings?.votes ?? 0) - (a.ratings?.votes ?? 0)
     )[0];
+};
+
+/**
+ * The lookup result that is the work with a book service id: the one with
+ * that work id, or for a Hardcover id one carrying that Hardcover book id
+ * (Talearr can keep a library book under another provider's work id).
+ * Undefined when no result is that work, so a request never falls back to
+ * a different book.
+ */
+export const pickServiceBook = (
+  results: ChaptarrBook[],
+  id: string
+): ChaptarrBook | undefined => {
+  const [prefix, value] = id.split(':');
+
+  return (
+    results.find((result) => result.foreignBookId === id) ??
+    (prefix === 'hc'
+      ? results.find(
+          (result) =>
+            typeof result.hardcoverBookId === 'string' &&
+            result.hardcoverBookId.replace(/^hc:/, '') === value
+        )
+      : undefined)
+  );
 };
 
 /**
@@ -806,8 +832,29 @@ export const sendBookToChaptarr = async (
   }
 
   let match: ChaptarrBook | undefined;
+  // A book found through the book service's lookup is keyed by its work
+  // id there and has no OpenLibrary work to look it up by
+  const serviceBookId = isServiceBookId(request.olId)
+    ? request.olId
+    : undefined;
 
-  if (request.foreignBookId) {
+  if (serviceBookId) {
+    match = pickServiceBook(
+      await chaptarr.lookupBooks(serviceBookId),
+      serviceBookId
+    );
+
+    if (!match) {
+      throw new Error(`Chaptarr has no book ${serviceBookId}`);
+    }
+
+    wanted = {
+      title: match.title,
+      authorName: match.author?.authorName,
+      isbns: [],
+      language: request.language?.code,
+    };
+  } else if (request.foreignBookId) {
     match = (await chaptarr.lookupBooks(request.foreignBookId))[0];
   }
 
