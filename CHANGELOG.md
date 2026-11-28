@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.11 - 2026-11-28
+
+### Fixed
+
+- Books that Talearr finds by title but not by id (some new and independent releases) can now be requested and opened.
+
 ## 3.5.2.10 - 2026-11-28
 
 ### Fixed
