@@ -1008,6 +1008,7 @@
   "components.Discover.DiscoverMusic.electronic": "Electronic",
   "components.Discover.DiscoverMusic.hiphop": "Hip Hop",
   "components.Discover.DiscoverMusic.jazz": "Jazz",
+  "components.Discover.DiscoverMusic.loadfailed": "Could not load this list",
   "components.Discover.DiscoverMusic.metal": "Metal",
   "components.Discover.DiscoverMusic.newreleases": "New Releases",
   "components.Discover.DiscoverMusic.pop": "Pop",

@@ -1,3 +1,4 @@
+import Alert from '@app/components/Common/Alert';
 import Header from '@app/components/Common/Header';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
@@ -22,6 +23,7 @@ const messages = defineMessages('components.Discover.DiscoverMusic', {
   electronic: 'Electronic',
   jazz: 'Jazz',
   country: 'Country',
+  loadfailed: 'Could not load this list',
 });
 
 // Genres with a shelf of popular albums, keyed by the slug the API takes
@@ -149,7 +151,31 @@ export const DiscoverMusicList = ({
   }
 
   if (error) {
-    return <ErrorPage statusCode={500} />;
+    // The server says why, for example that ListenBrainz could not be reached
+    const reason = (error as { response?: { data?: { message?: string } } })
+      ?.response?.data?.message;
+
+    if (!reason) {
+      return <ErrorPage statusCode={500} />;
+    }
+
+    return (
+      <>
+        {!embedded && (
+          <>
+            <PageTitle
+              title={[title, intl.formatMessage(globalMessages.music)]}
+            />
+            <div className="mb-5 mt-1">
+              <Header>{title}</Header>
+            </div>
+          </>
+        )}
+        <Alert title={intl.formatMessage(messages.loadfailed)} type="error">
+          {reason}
+        </Alert>
+      </>
+    );
   }
 
   return (

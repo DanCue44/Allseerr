@@ -1,4 +1,5 @@
 import ListenBrainzAPI, {
+  describeListenBrainzError,
   getListenBrainzCoverUrl,
 } from '@server/api/listenbrainz';
 import TheAudioDb from '@server/api/theaudiodb';
@@ -13,6 +14,11 @@ import logger from '@server/logger';
 import type { AlbumResult, ArtistResult } from '@server/models/Search';
 import { Router } from 'express';
 import { uniqBy } from 'lodash';
+
+const listenBrainzFailure = (what: string, e: unknown) => ({
+  status: 502,
+  message: `Could not load ${what} from ListenBrainz. ${describeListenBrainzError(e)}`,
+});
 
 const discoverMusicRoutes = Router();
 
@@ -76,14 +82,11 @@ discoverMusicRoutes.get('/', async (req, res, next) => {
       results: await withMediaInfo(albums),
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving new music releases', {
+    logger.warn('Something went wrong retrieving new music releases', {
       label: 'API',
       errorMessage: e.message,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve new music releases.',
-    });
+    return next(listenBrainzFailure('new releases', e));
   }
 });
 
@@ -135,14 +138,11 @@ discoverMusicRoutes.get('/albums', async (req, res, next) => {
       results: await withMediaInfo(albums),
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving popular albums', {
+    logger.warn('Something went wrong retrieving popular albums', {
       label: 'API',
       errorMessage: e.message,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve popular albums.',
-    });
+    return next(listenBrainzFailure('popular albums', e));
   }
 });
 
@@ -158,14 +158,11 @@ discoverMusicRoutes.get('/hero', async (_req, res, next) => {
       results: await withMediaInfo(await getAlbumHeroes(albums)),
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving the music hero', {
+    logger.warn('Something went wrong retrieving the music hero', {
       label: 'API',
       errorMessage: e.message,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve popular albums.',
-    });
+    return next(listenBrainzFailure('popular albums', e));
   }
 });
 
@@ -208,14 +205,11 @@ discoverMusicRoutes.get('/artists', async (req, res, next) => {
       ),
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving popular artists', {
+    logger.warn('Something went wrong retrieving popular artists', {
       label: 'API',
       errorMessage: e.message,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve popular artists.',
-    });
+    return next(listenBrainzFailure('popular artists', e));
   }
 });
 
@@ -257,15 +251,12 @@ discoverMusicRoutes.get<{ genre: string }>(
         results: await withMediaInfo(albums),
       });
     } catch (e) {
-      logger.debug('Something went wrong retrieving genre albums', {
+      logger.warn('Something went wrong retrieving genre albums', {
         label: 'API',
         errorMessage: e.message,
         genre,
       });
-      return next({
-        status: 500,
-        message: 'Unable to retrieve albums for this genre.',
-      });
+      return next(listenBrainzFailure('albums for this genre', e));
     }
   }
 );

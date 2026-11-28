@@ -25,6 +25,34 @@ const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Unknown error';
 
 /**
+ * Explains a ListenBrainz answer that carries no payload. ListenBrainz sends
+ * an empty answer while it recalculates its charts, and a proxy, firewall or
+ * DNS filter in front of the server can answer with a web page instead.
+ * Throwing keeps the bad answer out of the cache.
+ */
+export const requireListenBrainzPayload = <T extends { payload?: unknown }>(
+  data: T
+): T => {
+  if (data && typeof data === 'object' && data.payload) {
+    return data;
+  }
+
+  if (data === undefined || data === null || data === ('' as unknown)) {
+    throw new Error(
+      'ListenBrainz sent an empty answer. It does this while it updates its charts, so try again in a few minutes.'
+    );
+  }
+
+  if (typeof data === 'string') {
+    throw new Error(
+      'ListenBrainz sent a web page instead of data. Something between this server and ListenBrainz (a proxy, firewall or DNS filter) may be blocking api.listenbrainz.org.'
+    );
+  }
+
+  throw new Error('ListenBrainz sent an answer Allseerr could not read.');
+};
+
+/**
  * Cover Art Archive thumbnail of the release ListenBrainz picked for a
  * release group
  */
@@ -38,6 +66,30 @@ export const getListenBrainzCoverUrl = ({
   caa_id && caa_release_mbid
     ? `https://archive.org/download/mbid-${caa_release_mbid}/mbid-${caa_release_mbid}-${caa_id}_thumb250.jpg`
     : null;
+
+/**
+ * Says why ListenBrainz, where the music shelves come from, could not be read,
+ * in words an admin can act on
+ */
+export const describeListenBrainzError = (e: unknown): string => {
+  const raw = e instanceof Error ? e.message : String(e);
+  const reason = raw.replace(/^\[ListenBrainz\] Failed to fetch [^:]+: /, '');
+
+  if (/ENOTFOUND|EAI_AGAIN/.test(reason)) {
+    return 'This server could not look up api.listenbrainz.org. Check its DNS settings.';
+  }
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout/i.test(reason)) {
+    return 'This server could not reach api.listenbrainz.org. Check that it can make outgoing connections.';
+  }
+  if (/status code 429/.test(reason)) {
+    return 'ListenBrainz is limiting requests from this server. Try again in a few minutes.';
+  }
+  if (/status code 5\d\d/.test(reason)) {
+    return 'ListenBrainz is having problems right now. Try again later.';
+  }
+
+  return reason;
+};
 
 class ListenBrainzAPI extends ExternalAPI {
   constructor() {
@@ -78,7 +130,8 @@ class ListenBrainzAPI extends ExternalAPI {
             count: String(count),
           },
         },
-        CACHE_TTL
+        CACHE_TTL,
+        { transform: requireListenBrainzPayload }
       );
     } catch (error) {
       throw new Error(
@@ -109,7 +162,8 @@ class ListenBrainzAPI extends ExternalAPI {
             count: String(count),
           },
         },
-        CACHE_TTL
+        CACHE_TTL,
+        { transform: requireListenBrainzPayload }
       );
     } catch (error) {
       throw new Error(
@@ -243,7 +297,8 @@ class ListenBrainzAPI extends ExternalAPI {
             future: 'false',
           },
         },
-        CACHE_TTL
+        CACHE_TTL,
+        { transform: requireListenBrainzPayload }
       );
     } catch (error) {
       throw new Error(
