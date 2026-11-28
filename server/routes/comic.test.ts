@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 
 import OpenLibrary from '@server/api/openlibrary';
+import ChaptarrAPI from '@server/api/servarr/chaptarr';
 import type {
   TalearrComicAddBody,
   TalearrComicLibraryVolume,
@@ -82,6 +83,8 @@ mock.method(OpenLibrary.prototype, 'searchAuthors', async () => ({
   start: 0,
   docs: [],
 }));
+// And so does Talearr's book lookup, books OpenLibrary does not have
+mock.method(ChaptarrAPI.prototype, 'lookupBooks', async () => []);
 
 // What Talearr answers and what it was asked
 let statusAnswer: { available: boolean; reason?: string };

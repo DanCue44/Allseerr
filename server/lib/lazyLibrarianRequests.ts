@@ -4,6 +4,7 @@ import type {
   LazyLibrarianSearchResult,
 } from '@server/api/lazylibrarian';
 import OpenLibrary from '@server/api/openlibrary';
+import { isServiceBookId } from '@server/constants/bookIds';
 import logger from '@server/logger';
 
 // LazyLibrarian's default book source is OpenLibrary, whose book ids are
@@ -80,6 +81,13 @@ export const addBookToLazyLibrarian = async (
 
   if (bookId && hasBook(bookId)) {
     return bookId;
+  }
+
+  // Found through Talearr or Chaptarr, LazyLibrarian cannot look it up
+  if (isServiceBookId(olId)) {
+    throw new Error(
+      `Book ${olId} came from the Talearr or Chaptarr lookup and cannot be sent to LazyLibrarian`
+    );
   }
 
   if (hasBook(olId)) {

@@ -18,6 +18,7 @@ import {
   GenreBlockedError,
   InvalidAudiobookVersionError,
   InvalidBookLanguageError,
+  InvalidBookRequestError,
   InvalidComicRequestError,
   InvalidRecordingRequestError,
   MediaRequest,
@@ -474,6 +475,7 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
           return next({ status: 409, message: error.message });
         case InvalidAudiobookVersionError:
         case InvalidBookLanguageError:
+        case InvalidBookRequestError:
         case InvalidComicRequestError:
         case InvalidRecordingRequestError:
           return next({ status: 400, message: error.message });

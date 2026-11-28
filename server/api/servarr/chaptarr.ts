@@ -1099,11 +1099,16 @@ class ChaptarrAPI extends ServarrBase<{ bookId: number }> {
   /**
    * Searches Chaptarr's metadata for books. The term can be a title and
    * author, or an id such as isbn:9780141439518. Chaptarr also lists the
-   * books of each format it already has with every result.
+   * books of each format it already has with every result. A search that
+   * must answer quickly passes a shorter timeout and no retry.
    */
   public async lookupBooks(
     term: string,
-    mediaType?: ChaptarrMediaType
+    mediaType?: ChaptarrMediaType,
+    {
+      timeoutMs = LOOKUP_TIMEOUT_MS,
+      retry = true,
+    }: { timeoutMs?: number; retry?: boolean } = {}
   ): Promise<ChaptarrBook[]> {
     try {
       const { isChaptarr } = await this.getCapabilities();
@@ -1114,14 +1119,14 @@ class ChaptarrAPI extends ServarrBase<{ bookId: number }> {
       const get = () =>
         this.axios.get<ChaptarrBook[]>('/book/lookup', {
           params,
-          timeout: LOOKUP_TIMEOUT_MS,
+          timeout: timeoutMs,
         });
       let response;
 
       try {
         response = await get();
       } catch (e) {
-        if (!isTimeout(e)) {
+        if (!retry || !isTimeout(e)) {
           throw e;
         }
         // Usually a busy moment in Chaptarr; one more try

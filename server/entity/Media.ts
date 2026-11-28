@@ -222,7 +222,9 @@ class Media {
   @Index()
   public mbId?: string | null;
 
-  // Books are keyed on their OpenLibrary work id, such as OL45804W
+  // Books are keyed on their OpenLibrary work id, such as OL45804W, or for
+  // books only the book service knows on its work id there, such as
+  // hc:194793, see constants/bookIds
   @Column({ type: 'varchar', nullable: true })
   @Index()
   public olId?: string | null;

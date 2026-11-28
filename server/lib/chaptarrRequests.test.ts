@@ -414,6 +414,41 @@ describe('sendBookToChaptarr', () => {
     assert.deepStrictEqual(chaptarr.searched, [[100]]);
   });
 
+  it('adds a book found through the lookup as that exact work', async () => {
+    chaptarr.lookupResults['hc:1001'] = [
+      book({ foreignBookId: 'hc:999', title: 'Not This One' }),
+      book({ foreignBookId: 'hc:1001', title: 'Mazywood' }),
+    ];
+
+    const result = await sendBookToChaptarr(asApi(chaptarr), {
+      olId: 'hc:1001',
+      mediaType: 'audiobook',
+      add,
+    });
+
+    // Never searched by title, OpenLibrary has no such work
+    assert.deepStrictEqual(chaptarr.lookups, ['hc:1001', 'hc:1001|audiobook']);
+    assert.deepStrictEqual(
+      chaptarr.added.map((added) => added.foreignBookId),
+      ['hc:1001']
+    );
+    assert.deepStrictEqual(result, { bookId: 100, foreignBookId: 'hc:1001' });
+  });
+
+  it('fails a lookup book Chaptarr no longer has', async () => {
+    chaptarr.lookupResults['hc:1001'] = [book({ foreignBookId: 'hc:999' })];
+
+    await assert.rejects(
+      sendBookToChaptarr(asApi(chaptarr), {
+        olId: 'hc:1001',
+        mediaType: 'ebook',
+        add,
+      }),
+      /Chaptarr has no book hc:1001/
+    );
+    assert.deepStrictEqual(chaptarr.added, []);
+  });
+
   it('adds a book whose Chaptarr metadata is not ready yet', async () => {
     chaptarr.lookupResults['Pride and Prejudice'] = [book({})];
     const lookupBooks = chaptarr.lookupBooks.bind(chaptarr);
