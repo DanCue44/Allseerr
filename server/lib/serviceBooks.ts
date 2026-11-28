@@ -10,6 +10,10 @@ import { getOwnedCoverPath } from '@server/lib/audiobookshelfCover';
 import { cleanBookSubjects } from '@server/lib/bookSubjects';
 import { pickServiceBook, titleKeys } from '@server/lib/chaptarrRequests';
 import { normalizeBookTitle } from '@server/lib/lazyLibrarianRequests';
+import {
+  getServiceBookTerm,
+  rememberServiceBookTerm,
+} from '@server/lib/serviceBookTerms';
 import type { ChaptarrSettings } from '@server/lib/settings';
 import { getDefaultChaptarr, getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -174,7 +178,20 @@ export const getServiceBook = async (
     return undefined;
   }
 
-  return pickServiceBook(await cachedLookup(server, id), id);
+  const byId = pickServiceBook(await cachedLookup(server, id), id);
+
+  if (byId) {
+    return byId;
+  }
+
+  // Not found by id: search again by the title and author it was shown with
+  const term = getServiceBookTerm(id);
+
+  return term
+    ? (await cachedLookup(server, term)).find(
+        (book) => book?.foreignBookId === id
+      )
+    : undefined;
 };
 
 /**
@@ -374,6 +391,9 @@ export const getServiceBookResults = async (
     linkedIds,
     limit,
   });
+  picks.forEach(({ id, book }) =>
+    rememberServiceBookTerm(id, book.title, getServiceBookAuthor(book))
+  );
   const media = await Media.getRelatedBooks(picks.map((pick) => pick.id));
   const mediaMap = new Map(media.map((m) => [m.olId, m]));
 

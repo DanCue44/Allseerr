@@ -1,3 +1,7 @@
+import {
+  rememberServiceBookTerm,
+  resetServiceBookTerms,
+} from '@server/lib/serviceBookTerms';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it, mock } from 'node:test';
 
@@ -433,6 +437,31 @@ describe('sendBookToChaptarr', () => {
       ['hc:1001']
     );
     assert.deepStrictEqual(result, { bookId: 100, foreignBookId: 'hc:1001' });
+  });
+
+  it('finds a book its id does not resolve by the title it was shown with', async () => {
+    chaptarr.lookupResults['gr:284578490'] = [];
+    chaptarr.lookupResults['Crownfall Michael Vadney'] = [
+      book({ foreignBookId: 'gr:287898009', title: 'Crownfall' }),
+      book({ foreignBookId: 'gr:284578490', title: 'Crownfall' }),
+    ];
+    rememberServiceBookTerm('gr:284578490', 'Crownfall', 'Michael Vadney');
+
+    const result = await sendBookToChaptarr(asApi(chaptarr), {
+      olId: 'gr:284578490',
+      mediaType: 'ebook',
+      add,
+    });
+
+    assert.deepStrictEqual(
+      chaptarr.added.map((added) => added.foreignBookId),
+      ['gr:284578490']
+    );
+    assert.deepStrictEqual(result, {
+      bookId: 100,
+      foreignBookId: 'gr:284578490',
+    });
+    resetServiceBookTerms();
   });
 
   it('fails a lookup book Chaptarr no longer has', async () => {

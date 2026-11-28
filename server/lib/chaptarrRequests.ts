@@ -24,6 +24,7 @@ import {
   isEditionInLanguage,
 } from '@server/lib/chaptarrLanguages';
 import { normalizeBookTitle } from '@server/lib/lazyLibrarianRequests';
+import { getServiceBookTerm } from '@server/lib/serviceBookTerms';
 import type { ChaptarrSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 
@@ -859,6 +860,15 @@ export const sendBookToChaptarr = async (
       await chaptarr.lookupBooks(serviceBookId),
       serviceBookId
     );
+
+    // Talearr only finds some books by their title, not their id
+    const term = match ? undefined : getServiceBookTerm(serviceBookId);
+
+    if (term) {
+      match = (await chaptarr.lookupBooks(term)).find(
+        (book) => book.foreignBookId === serviceBookId
+      );
+    }
 
     if (!match) {
       throw new Error(`Chaptarr has no book ${serviceBookId}`);
