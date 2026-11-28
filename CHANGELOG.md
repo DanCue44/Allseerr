@@ -2,6 +2,16 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.9 - 2026-11-29
+
+### Added
+
+- Book search also asks Talearr (or Chaptarr) for books OpenLibrary does not have, such as new and independent releases, and those books can be requested as ebooks or audiobooks like any other.
+
+### Fixed
+
+- The music shelves no longer fail with a bare "500 - Internal Server Error" when ListenBrainz sends an empty answer or something blocks it. The page now says what went wrong (for example a DNS problem, no connection, or ListenBrainz being busy), and the reason is logged as a warning ([#9](https://github.com/DanCue44/Allseerr/issues/9)).
+
 ## 3.5.2.8 - 2026-11-27
 
 ### Fixed
