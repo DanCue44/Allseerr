@@ -159,9 +159,11 @@ export const pickChaptarrMatch = (
 /**
  * The lookup result that is the work with a book service id: the one with
  * that work id, or for a Hardcover id one carrying that Hardcover book id
- * (Talearr can keep a library book under another provider's work id).
- * Undefined when no result is that work, so a request never falls back to
- * a different book.
+ * (Talearr can keep a library book under another provider's work id). For
+ * another provider's id, such as a Goodreads gr: id, Talearr answers with
+ * the book it resolves that id to under its own Hardcover id, so a lookup
+ * that names exactly one work is that book. Undefined when no result is that
+ * work, so a request never falls back to a different book.
  */
 export const pickServiceBook = (
   results: ChaptarrBook[],
@@ -177,8 +179,22 @@ export const pickServiceBook = (
             typeof result.hardcoverBookId === 'string' &&
             result.hardcoverBookId.replace(/^hc:/, '') === value
         )
-      : undefined)
+      : getResolvedWork(results))
   );
+};
+
+/**
+ * The one work a lookup by id resolved to, or undefined when the answer is
+ * empty or names more than one work
+ */
+const getResolvedWork = (results: ChaptarrBook[]): ChaptarrBook | undefined => {
+  const works = new Set(
+    results.map((result) => result.foreignBookId).filter(Boolean)
+  );
+
+  return works.size === 1
+    ? results.find((result) => result.foreignBookId)
+    : undefined;
 };
 
 /**

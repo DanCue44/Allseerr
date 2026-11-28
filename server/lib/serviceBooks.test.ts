@@ -88,6 +88,20 @@ describe('book service ids', () => {
     });
     assert.strictEqual(pickServiceBook([other, library], 'hc:7'), library);
   });
+
+  it('takes the one work a Goodreads id resolves to', () => {
+    // Talearr answers a gr: lookup with that book under its Hardcover id
+    const resolved = serviceBook({ foreignBookId: 'hc:2606182' });
+    const again = serviceBook({ foreignBookId: 'hc:2606182' });
+    const other = serviceBook({ foreignBookId: 'hc:8', title: 'Other' });
+
+    assert.strictEqual(
+      pickServiceBook([resolved, again], 'gr:282697663'),
+      resolved
+    );
+    assert.strictEqual(pickServiceBook([resolved, other], 'gr:1'), undefined);
+    assert.strictEqual(pickServiceBook([], 'gr:1'), undefined);
+  });
 });
 
 describe('pickServiceBookResults', () => {
