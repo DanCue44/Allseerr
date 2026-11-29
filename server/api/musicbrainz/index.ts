@@ -322,3 +322,61 @@ class MusicBrainz extends ExternalAPI {
 }
 
 export default MusicBrainz;
+
+/**
+ * The status and a reason an admin can act on for a MusicBrainz lookup that
+ * failed. Only a lookup MusicBrainz answered with 404 is "not found": when it
+ * is busy (it limits how fast each server may ask and answers 503 when
+ * overloaded) the page says so instead of showing a missing album.
+ */
+export const describeMusicBrainzError = (
+  e: unknown,
+  what: string
+): { status: number; message: string } => {
+  const raw = e instanceof Error ? e.message : String(e);
+  const reason = raw.replace(/^\[MusicBrainz\] Failed to fetch [^:]+: /, '');
+  const retry = reason.match(/trying again in (\d+)s/);
+
+  if (/status code 404/.test(reason)) {
+    return { status: 404, message: `MusicBrainz has no ${what} with this id.` };
+  }
+  if (retry) {
+    const seconds = Number(retry[1]);
+    const wait =
+      seconds >= 90
+        ? `about ${Math.round(seconds / 60)} minutes`
+        : `about ${seconds} seconds`;
+    return {
+      status: 503,
+      message: `MusicBrainz is not answering right now, so this ${what} could not be loaded. Allseerr asks it again in ${wait}.`,
+    };
+  }
+  if (/status code (429|503)/.test(reason)) {
+    return {
+      status: 503,
+      message: `MusicBrainz is busy and asked Allseerr to slow down, so this ${what} could not be loaded. Try again in a minute.`,
+    };
+  }
+  if (/status code 5\d\d/.test(reason)) {
+    return {
+      status: 503,
+      message: `MusicBrainz is having problems right now, so this ${what} could not be loaded. Try again later.`,
+    };
+  }
+  if (/ENOTFOUND|EAI_AGAIN/.test(reason)) {
+    return {
+      status: 502,
+      message:
+        'This server could not look up musicbrainz.org. Check its DNS settings.',
+    };
+  }
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout/i.test(reason)) {
+    return {
+      status: 502,
+      message:
+        'This server could not reach musicbrainz.org. Check that it can make outgoing connections.',
+    };
+  }
+
+  return { status: 500, message: `Unable to retrieve ${what}. ${reason}` };
+};

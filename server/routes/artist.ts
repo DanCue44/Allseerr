@@ -1,5 +1,5 @@
 import ListenBrainzAPI from '@server/api/listenbrainz';
-import MusicBrainz from '@server/api/musicbrainz';
+import MusicBrainz, { describeMusicBrainzError } from '@server/api/musicbrainz';
 import type { MbReleaseGroup } from '@server/api/musicbrainz/interfaces';
 import TheAudioDb from '@server/api/theaudiodb';
 import { FollowType } from '@server/constants/media';
@@ -132,15 +132,12 @@ artistRoutes.get<{ id: string }>('/:id', async (req, res, next) => {
       onUserWatchlist,
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving artist', {
+    logger.warn('Something went wrong retrieving artist', {
       label: 'API',
       errorMessage: e.message,
       artistId: req.params.id,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve artist.',
-    });
+    return next(describeMusicBrainzError(e, 'artist'));
   }
 });
 
@@ -179,15 +176,12 @@ artistRoutes.get<{ id: string }>('/:id/discography', async (req, res, next) => {
       totalReleaseGroups: total,
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving artist discography', {
+    logger.warn('Something went wrong retrieving artist discography', {
       label: 'API',
       errorMessage: e.message,
       artistId: req.params.id,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve artist discography.',
-    });
+    return next(describeMusicBrainzError(e, 'discography'));
   }
 });
 

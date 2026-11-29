@@ -1,5 +1,5 @@
 import CoverArtArchive, { getLargeCoverUrl } from '@server/api/coverartarchive';
-import MusicBrainz from '@server/api/musicbrainz';
+import MusicBrainz, { describeMusicBrainzError } from '@server/api/musicbrainz';
 import type { MbRelease } from '@server/api/musicbrainz/interfaces';
 import TheAudioDb from '@server/api/theaudiodb';
 import { MediaType } from '@server/constants/media';
@@ -75,15 +75,12 @@ musicRoutes.get<{ id: string }>('/:id', async (req, res, next) => {
       artistWikipedia,
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving album', {
+    logger.warn('Something went wrong retrieving album', {
       label: 'API',
       errorMessage: e.message,
       mbId: req.params.id,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve album.',
-    });
+    return next(describeMusicBrainzError(e, 'album'));
   }
 });
 

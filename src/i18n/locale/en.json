@@ -944,6 +944,8 @@
   "components.Common.BookFormatIndicators.noaudiobookedition": "No audiobook edition found",
   "components.Common.BookFormatIndicators.noebookedition": "No ebook edition found",
   "components.Common.FormatIcon.person": "Person",
+  "components.Common.LoadError.title": "Could not load this page",
+  "components.Common.LoadError.tryagain": "Try Again",
   "components.Common.QuickConnectModal.error": "Error",
   "components.Common.QuickConnectModal.expired": "Code Expired",
   "components.Common.QuickConnectModal.expiredMessage": "This Quick Connect code has expired. Please try again.",

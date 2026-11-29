@@ -12,13 +12,13 @@ import {
 } from '@app/components/Allseerr/Title/styles';
 import SimilarArtists from '@app/components/ArtistDetails/SimilarArtists';
 import Button from '@app/components/Common/Button';
+import LoadError from '@app/components/Common/LoadError';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import { BulkRequestTransition } from '@app/components/RequestModal/BulkRequest';
 import DiscographyRequestModal from '@app/components/RequestModal/DiscographyRequestModal';
 import WatchlistButton from '@app/components/WatchlistButton';
 import { useUser } from '@app/hooks/useUser';
-import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
 import {
   ArrowDownTrayIcon,
@@ -63,9 +63,11 @@ const ArtistDetails = () => {
   const [expandedTypes, setExpandedTypes] = useState<string[]>([]);
   const [showDiscographyModal, setShowDiscographyModal] = useState(false);
   const { hasPermission } = useUser();
-  const { data, error } = useSWR<ArtistDetailsType>(
-    `/api/v1/artist/${router.query.artistId}`
-  );
+  const {
+    data,
+    error,
+    mutate: retry,
+  } = useSWR<ArtistDetailsType>(`/api/v1/artist/${router.query.artistId}`);
 
   const groupedReleases = useMemo(() => {
     const groups = new Map<string, AlbumResult[]>();
@@ -95,7 +97,7 @@ const ArtistDetails = () => {
   }
 
   if (!data) {
-    return <ErrorPage statusCode={404} />;
+    return <LoadError error={error} onRetry={() => void retry()} />;
   }
 
   const lifeSpan = data.beginDate

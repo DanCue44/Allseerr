@@ -2,6 +2,7 @@ import SimilarArtists from '@app/components/ArtistDetails/SimilarArtists';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import Header from '@app/components/Common/Header';
+import LoadError from '@app/components/Common/LoadError';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
@@ -10,7 +11,6 @@ import DiscographyRequestModal from '@app/components/RequestModal/DiscographyReq
 import MusicTitleCard from '@app/components/TitleCard/MusicTitleCard';
 import WatchlistButton from '@app/components/WatchlistButton';
 import { useUser } from '@app/hooks/useUser';
-import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
 import { UserIcon } from '@heroicons/react/24/solid';
@@ -50,9 +50,11 @@ const ArtistDetails = () => {
   const [expandedTypes, setExpandedTypes] = useState<string[]>([]);
   const [showDiscographyModal, setShowDiscographyModal] = useState(false);
   const { hasPermission } = useUser();
-  const { data, error } = useSWR<ArtistDetailsType>(
-    `/api/v1/artist/${router.query.artistId}`
-  );
+  const {
+    data,
+    error,
+    mutate: retry,
+  } = useSWR<ArtistDetailsType>(`/api/v1/artist/${router.query.artistId}`);
 
   const groupedReleases = useMemo(() => {
     const groups = new Map<string, AlbumResult[]>();
@@ -82,7 +84,7 @@ const ArtistDetails = () => {
   }
 
   if (!data) {
-    return <ErrorPage statusCode={404} />;
+    return <LoadError error={error} onRetry={() => void retry()} />;
   }
 
   const lifeSpan = data.beginDate
