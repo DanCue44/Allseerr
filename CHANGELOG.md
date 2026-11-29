@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.12 - 2026-11-29
+
+### Fixed
+
+- Album and artist pages no longer show "404 Not Found" when MusicBrainz is busy or not answering. They now say what happened and when Allseerr will ask again, with a Try Again button. Only an album or artist MusicBrainz really does not have shows as not found ([#10](https://github.com/DanCue44/Allseerr/issues/10)).
+
 ## 3.5.2.11 - 2026-11-28
 
 ### Fixed
