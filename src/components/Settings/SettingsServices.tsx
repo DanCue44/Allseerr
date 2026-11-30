@@ -1307,7 +1307,7 @@ const SettingsServices = () => {
           {intl.formatMessage(messages.nobookendsSyncRecommended, {
             SyncLink: (msg: React.ReactNode) => (
               <a
-                href="https://nobookends.com/sync"
+                href="https://nobookends.com/sync/?ref=allseerr-app"
                 className="text-white transition duration-300 hover:underline"
                 target="_blank"
                 rel="noreferrer"

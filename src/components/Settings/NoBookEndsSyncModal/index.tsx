@@ -75,7 +75,8 @@ const messages = defineMessages('components.Settings.NoBookEndsSyncModal', {
   toastQueueFailure: 'Failed to queue the books on NoBookEnds Sync.',
 });
 
-export const NOBOOKENDS_SYNC_INSTALL_URL = 'https://nobookends.com/sync/';
+export const NOBOOKENDS_SYNC_INSTALL_URL =
+  'https://nobookends.com/sync/?ref=allseerr-app';
 
 export const NOBOOKENDS_SYNC_COMPOSE = `services:
   nobookends-sync:

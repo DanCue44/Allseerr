@@ -26,7 +26,7 @@ const WorksBestWith = () => {
   const companions: Companion[] = [
     {
       name: 'NoBookEnds',
-      url: 'https://nobookends.com',
+      url: 'https://nobookends.com/?ref=allseerr-app',
       host: 'nobookends.com',
       description: intl.formatMessage(messages.nobookendsdescription),
       logo: (
