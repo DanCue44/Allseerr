@@ -393,3 +393,55 @@ class OpenLibrary extends ExternalAPI {
 }
 
 export default OpenLibrary;
+
+/**
+ * The status and a reason for a book page whose Open Library lookup failed.
+ * Only a work Open Library answered with 404 is "not found": while Open
+ * Library is down or paused after failing, the page says so and offers to try
+ * again instead of looking like the book does not exist.
+ */
+export const describeOpenLibraryError = (
+  e: unknown
+): { status: number; message: string } => {
+  const raw = e instanceof Error ? e.message : String(e);
+  const reason = raw.replace(/^\[OpenLibrary\] Failed to fetch [^:]+: /, '');
+  const retry = reason.match(/trying again in (\d+)s/);
+
+  if (/status code 404|Invalid OpenLibrary work ID/.test(reason)) {
+    return { status: 404, message: 'Book not found.' };
+  }
+  if (retry) {
+    const seconds = Number(retry[1]);
+    const wait =
+      seconds >= 90
+        ? `about ${Math.round(seconds / 60)} minutes`
+        : `about ${seconds} seconds`;
+    return {
+      status: 503,
+      message: `Open Library is not answering right now, so this book could not be loaded. Allseerr asks it again in ${wait}.`,
+    };
+  }
+  if (/status code (429|5\d\d)/.test(reason)) {
+    return {
+      status: 503,
+      message:
+        'Open Library is having problems right now, so this book could not be loaded. Try again in a minute.',
+    };
+  }
+  if (/ENOTFOUND|EAI_AGAIN/.test(reason)) {
+    return {
+      status: 502,
+      message:
+        'This server could not look up openlibrary.org. Check its DNS settings.',
+    };
+  }
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|timeout/i.test(reason)) {
+    return {
+      status: 502,
+      message:
+        'This server could not reach openlibrary.org. Check that it can make outgoing connections.',
+    };
+  }
+
+  return { status: 500, message: `Unable to retrieve book. ${reason}` };
+};

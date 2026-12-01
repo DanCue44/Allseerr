@@ -2,7 +2,11 @@ import type { AudiobookAvailability } from '@server/api/audible';
 import { getAudible, mapSavedAudiobook } from '@server/api/audible';
 import type { EbookAvailability } from '@server/api/googlebooks';
 import { getGoogleBooks } from '@server/api/googlebooks';
-import OpenLibrary, { WORK_ID_REGEX, getOlId } from '@server/api/openlibrary';
+import OpenLibrary, {
+  WORK_ID_REGEX,
+  describeOpenLibraryError,
+  getOlId,
+} from '@server/api/openlibrary';
 import type { OlSearchDoc } from '@server/api/openlibrary/interfaces';
 import { isServiceBookId } from '@server/constants/bookIds';
 import { MediaType } from '@server/constants/media';
@@ -381,15 +385,12 @@ bookRoutes.get<{ id: string }>('/:id', async (req, res, next) => {
       audiobookEdition,
     });
   } catch (e) {
-    logger.debug('Something went wrong retrieving book', {
+    logger.warn('Something went wrong retrieving book', {
       label: 'API',
       errorMessage: e.message,
       olId: req.params.id,
     });
-    return next({
-      status: 500,
-      message: 'Unable to retrieve book.',
-    });
+    return next(describeOpenLibraryError(e));
   }
 });
 

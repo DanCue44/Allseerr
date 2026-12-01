@@ -27,6 +27,7 @@ import BookRecordings from '@app/components/BookRecordings';
 import BookFormatIndicators from '@app/components/Common/BookFormatIndicators';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
+import LoadError from '@app/components/Common/LoadError';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import NarratorLinks from '@app/components/Common/NarratorLinks';
 import PageTitle from '@app/components/Common/PageTitle';
@@ -42,7 +43,6 @@ import useAudiobookEdition from '@app/hooks/useAudiobookEdition';
 import useSettings from '@app/hooks/useSettings';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
-import ErrorPage from '@app/pages/_error';
 import { splitRuntime } from '@app/utils/audiobookEdition';
 import { isBookFormatRequestable } from '@app/utils/bookStatus';
 import defineMessages from '@app/utils/defineMessages';
@@ -167,7 +167,7 @@ const BookDetails = ({ book }: BookDetailsProps) => {
   }
 
   if (!data) {
-    return <ErrorPage statusCode={404} />;
+    return <LoadError error={error} onRetry={() => void revalidate()} />;
   }
 
   const canRequest =
