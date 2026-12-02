@@ -2,6 +2,13 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.13 - 2026-12-01
+
+### Fixed
+
+- Book pages no longer show "404 Not Found" when Open Library is down or busy. They now say what happened, with a Try Again button. Only a book Open Library really does not have shows as not found.
+- Book search no longer shows the same book twice when Open Library lists it twice (for example once without a cover). The copy with a cover and the most editions is kept.
+
 ## 3.5.2.12 - 2026-11-29
 
 ### Fixed
