@@ -1,6 +1,6 @@
 import logger from '@server/logger';
 import type { ServarrHistoryRecord, ServarrRelease } from './base';
-import ServarrBase from './base';
+import ServarrBase, { libraryTimeout } from './base';
 
 export interface LidarrImage {
   url: string;
@@ -112,7 +112,9 @@ class LidarrAPI extends ServarrBase<{ albumId: number }> {
 
   public getAlbums = async (): Promise<LidarrAlbum[]> => {
     try {
-      const response = await this.axios.get<LidarrAlbum[]>('/album');
+      const response = await this.axios.get<LidarrAlbum[]>('/album', {
+        timeout: libraryTimeout(),
+      });
 
       return response.data;
     } catch (e) {
@@ -203,7 +205,9 @@ class LidarrAPI extends ServarrBase<{ albumId: number }> {
 
   public getArtists = async (): Promise<LidarrArtist[]> => {
     try {
-      const response = await this.axios.get<LidarrArtist[]>('/artist');
+      const response = await this.axios.get<LidarrArtist[]>('/artist', {
+        timeout: libraryTimeout(),
+      });
 
       return response.data;
     } catch (e) {

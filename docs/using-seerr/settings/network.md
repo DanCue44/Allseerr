@@ -58,3 +58,5 @@ This setting is **disabled** by default.
 The API Request Timeout setting defines the maximum time (in seconds) Allseerr will wait for a response from external services, such as Radarr or Sonarr. The default value is 10 seconds, though it can be entirely disabled by setting it to 0. Please note that any changes to this value require restarting Allseerr to take effect.
 
 Enforcing a timeout ensures the Allseerr interface remains responsive and prevents infinite loading states when a connected service unexpectedly goes offline. Conversely, you may want to increase this value if you frequently experience failed requests due to your external services being slow to respond, which often happens when they are under heavy load or querying network-mounted storage.
+
+The library scans that list everything in Radarr, Sonarr or Lidarr at once wait at least 5 minutes, so a large library imports with the default value. A longer timeout here, or 0, still applies to them.

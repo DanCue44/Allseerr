@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
+import { LIBRARY_TIMEOUT_MS } from '@server/api/servarr/base';
 import type { LidarrAlbum } from '@server/api/servarr/lidarr';
 import LidarrAPI from '@server/api/servarr/lidarr';
+import { getSettings } from '@server/lib/settings';
 
 const ALBUM_MBID = '1dc4c347-a1db-32aa-b14f-bc9cc507b843';
 
@@ -142,5 +144,42 @@ describe('LidarrAPI.removeAlbumFiles', () => {
 
     assert.deepStrictEqual(result, { removed: false, artistRemoved: false });
     assert.strictEqual(calls.length, 0);
+  });
+});
+
+describe('LidarrAPI.getAlbums', () => {
+  const timeoutOf = async (apiRequestTimeout: number) => {
+    const settings = getSettings();
+    const before = settings.network.apiRequestTimeout;
+    settings.network.apiRequestTimeout = apiRequestTimeout;
+    try {
+      const lidarr = new LidarrAPI({
+        url: 'http://localhost:8686/api/v1',
+        apiKey: 'test-key',
+      });
+      let timeout: number | undefined;
+      const http = (lidarr as unknown as { axios: Record<string, unknown> })
+        .axios;
+      http.get = async (_url: string, config?: { timeout?: number }) => {
+        timeout = config?.timeout;
+        return { data: [] };
+      };
+      await lidarr.getAlbums();
+      return timeout;
+    } finally {
+      settings.network.apiRequestTimeout = before;
+    }
+  };
+
+  it('waits at least the library timeout for a big library', async () => {
+    assert.equal(await timeoutOf(10_000), LIBRARY_TIMEOUT_MS);
+  });
+
+  it('keeps a longer API Request Timeout', async () => {
+    assert.equal(await timeoutOf(600_000), 600_000);
+  });
+
+  it('keeps no limit when the timeout is 0', async () => {
+    assert.equal(await timeoutOf(0), 0);
   });
 });

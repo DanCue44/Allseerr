@@ -195,6 +195,17 @@ interface QueueResponse<QueueItemAppendT> {
   records: (QueueItem & QueueItemAppendT)[];
 }
 
+// Listing a whole library (every movie, series, artist or album) takes far
+// longer than one lookup on a big library, so those calls wait at least this
+// long. A longer API Request Timeout, or 0 for no limit, still applies.
+export const LIBRARY_TIMEOUT_MS = 300_000;
+
+export const libraryTimeout = (): number => {
+  const timeout = getSettings().network.apiRequestTimeout;
+
+  return timeout > 0 ? Math.max(timeout, LIBRARY_TIMEOUT_MS) : 0;
+};
+
 class ServarrBase<QueueItemAppendT> extends ExternalAPI {
   static buildUrl(settings: DVRSettings, path?: string): string {
     return `${settings.useSsl ? 'https' : 'http'}://${settings.hostname}:${

@@ -2,7 +2,7 @@ import type { RequestedEpisodes } from '@server/lib/episodeRequests';
 import logger from '@server/logger';
 import type { AxiosResponse } from 'axios';
 import type { ServarrHistoryRecord, ServarrRelease } from './base';
-import ServarrBase from './base';
+import ServarrBase, { libraryTimeout } from './base';
 
 export interface SonarrSeason {
   seasonNumber: number;
@@ -182,7 +182,9 @@ class SonarrAPI extends ServarrBase<{
 
   public async getSeries(): Promise<SonarrSeries[]> {
     try {
-      const response = await this.axios.get<SonarrSeries[]>('/series');
+      const response = await this.axios.get<SonarrSeries[]>('/series', {
+        timeout: libraryTimeout(),
+      });
 
       return response.data;
     } catch (e) {

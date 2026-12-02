@@ -1,7 +1,7 @@
 import logger from '@server/logger';
 import type { AxiosResponse } from 'axios';
 import type { ServarrHistoryRecord, ServarrRelease } from './base';
-import ServarrBase, { getArrErrorMessage } from './base';
+import ServarrBase, { getArrErrorMessage, libraryTimeout } from './base';
 
 export interface RadarrMovieOptions {
   title: string;
@@ -95,7 +95,9 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
 
   public getMovies = async (): Promise<RadarrMovie[]> => {
     try {
-      const response = await this.axios.get<RadarrMovie[]>('/movie');
+      const response = await this.axios.get<RadarrMovie[]>('/movie', {
+        timeout: libraryTimeout(),
+      });
 
       return response.data;
     } catch (e) {
