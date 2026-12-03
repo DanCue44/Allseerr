@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.15 - 2026-12-03
+
+### Fixed
+
+- After you request a removal, the "Removal Requested" button on title pages now fits its label instead of spilling over the buttons beside it ([#14](https://github.com/DanCue44/Allseerr/issues/14)).
+
 ## 3.5.2.14 - 2026-12-03
 
 ### Fixed
