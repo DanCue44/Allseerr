@@ -2,6 +2,13 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.14 - 2026-12-03
+
+### Fixed
+
+- Large music libraries now import from Lidarr. Listing every album, artist, movie or series could take longer than the 10 second API Request Timeout, so the scan stopped. Those library lists now wait at least 5 minutes; a longer setting, or 0 for no limit, still applies ([#12](https://github.com/DanCue44/Allseerr/discussions/12)).
+- An artist or album searched while MusicBrainz was busy no longer stays missing from music search until a restart. Empty music searches are no longer cached ([#13](https://github.com/DanCue44/Allseerr/issues/13)).
+
 ## 3.5.2.13 - 2026-12-01
 
 ### Fixed
