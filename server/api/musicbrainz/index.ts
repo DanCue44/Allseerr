@@ -16,6 +16,14 @@ import type {
 } from './interfaces';
 
 const CACHE_TTL = 43200;
+
+// MusicBrainz sometimes answers a search with no results while it is
+// overloaded instead of an error. An empty search is not kept, so the same
+// search asks again rather than staying empty until the cache expires.
+const hasResults =
+  <K extends string>(key: K) =>
+  (data: Partial<Record<K, unknown[]>>): boolean =>
+    (data?.[key]?.length ?? 0) > 0;
 const BASE_URL = 'https://musicbrainz.org/ws/2/';
 const MAX_RPS = 1;
 
@@ -76,10 +84,11 @@ class MusicBrainz extends ExternalAPI {
             offset: String(offset),
           },
         },
-        CACHE_TTL
+        CACHE_TTL,
+        { keep: hasResults('release-groups') }
       );
 
-      return data['release-groups'];
+      return data['release-groups'] ?? [];
     } catch (error) {
       throw new Error(
         `[MusicBrainz] Failed to search albums: ${getErrorMessage(error)}`
@@ -109,10 +118,11 @@ class MusicBrainz extends ExternalAPI {
             offset: String(offset),
           },
         },
-        CACHE_TTL
+        CACHE_TTL,
+        { keep: hasResults('artists') }
       );
 
-      return data.artists;
+      return data.artists ?? [];
     } catch (error) {
       throw new Error(
         `[MusicBrainz] Failed to search artists: ${getErrorMessage(error)}`

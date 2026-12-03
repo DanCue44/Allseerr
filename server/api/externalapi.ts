@@ -102,7 +102,8 @@ class ExternalAPI {
    */
   private async fetchWithFallback<T>(
     cacheKey: string,
-    request: () => Promise<T>
+    request: () => Promise<T>,
+    keep: (data: T) => boolean = () => true
   ): Promise<T> {
     if (!this.publicCatalog) {
       return request();
@@ -111,7 +112,9 @@ class ExternalAPI {
     try {
       assertServiceAvailable(this.service);
       const data = await request();
-      rememberStaleAnswer(cacheKey, data);
+      if (keep(data)) {
+        rememberStaleAnswer(cacheKey, data);
+      }
 
       return data;
     } catch (e) {
@@ -125,12 +128,17 @@ class ExternalAPI {
     }
   }
 
-  // transform runs before the cache write.
+  // transform runs before the cache write. An answer that keep turns down
+  // is returned but not cached, so the next request asks again.
   protected async get<T>(
     endpoint: string,
     config?: AxiosRequestConfig,
     ttl?: number,
-    options?: { cache?: CacheStore; transform?: (data: T) => T }
+    options?: {
+      cache?: CacheStore;
+      transform?: (data: T) => T;
+      keep?: (data: T) => boolean;
+    }
   ): Promise<T> {
     const cache = options?.cache ?? this.cache;
     const cacheKey = this.serializeCacheKey(endpoint, {
@@ -142,14 +150,18 @@ class ExternalAPI {
       return cachedItem;
     }
 
-    const data = await this.fetchWithFallback(cacheKey, async () => {
-      const response = await this.axios.get<T>(endpoint, config);
-      return options?.transform
-        ? options.transform(response.data)
-        : response.data;
-    });
+    const data = await this.fetchWithFallback(
+      cacheKey,
+      async () => {
+        const response = await this.axios.get<T>(endpoint, config);
+        return options?.transform
+          ? options.transform(response.data)
+          : response.data;
+      },
+      options?.keep
+    );
 
-    if (cache && ttl !== 0) {
+    if (cache && ttl !== 0 && (options?.keep?.(data) ?? true)) {
       cache.set(cacheKey, data, ttl ?? DEFAULT_TTL);
     }
 
