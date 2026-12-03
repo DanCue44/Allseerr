@@ -1,3 +1,4 @@
+import { pillSecondaryCollapse } from '@app/components/Allseerr/Title/styles';
 import Button from '@app/components/Common/Button';
 import Modal from '@app/components/Common/Modal';
 import Tooltip from '@app/components/Common/Tooltip';
@@ -53,6 +54,9 @@ interface RemovalRequestButtonProps {
   title: string;
   is4k?: boolean;
   className?: string;
+  // Ambient title pages: className is a round icon button there, so the
+  // labelled pending state gets a full pill instead
+  ambient?: boolean;
 }
 
 const removableStatuses = [
@@ -65,6 +69,7 @@ const RemovalRequestButton = ({
   title,
   is4k = false,
   className = 'ml-2',
+  ambient = false,
 }: RemovalRequestButtonProps) => {
   const intl = useIntl();
   const { addToast } = useToasts();
@@ -257,9 +262,15 @@ const RemovalRequestButton = ({
       </Transition>
       {pending ? (
         <Tooltip content={intl.formatMessage(messages.removalrequestedTip)}>
-          <Button buttonType="ghost" className={className} disabled>
+          <Button
+            buttonType="ghost"
+            className={ambient ? pillSecondaryCollapse : className}
+            disabled
+          >
             <TrashIcon />
-            <span>{intl.formatMessage(messages.removalrequested)}</span>
+            <span className={ambient ? 'max-sm:sr-only' : undefined}>
+              {intl.formatMessage(messages.removalrequested)}
+            </span>
           </Button>
         </Tooltip>
       ) : (

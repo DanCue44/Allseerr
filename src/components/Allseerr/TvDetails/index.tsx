@@ -881,6 +881,7 @@ const TvDetails = ({ tv }: TvDetailsProps) => {
             media={data?.mediaInfo}
             title={data.name}
             className={pillIcon}
+            ambient
           />
           {showHideButton &&
             data?.mediaInfo?.status !== MediaStatus.PROCESSING &&

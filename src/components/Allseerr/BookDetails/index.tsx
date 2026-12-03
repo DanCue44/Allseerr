@@ -611,6 +611,7 @@ const BookDetails = ({ book }: BookDetailsProps) => {
             media={data.mediaInfo}
             title={data.title}
             className={pillIcon}
+            ambient
           />
           {canReportIssue && (
             <Tooltip content={intl.formatMessage(messages.reportissue)}>
