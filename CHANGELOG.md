@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.16 - 2026-12-04
+
+### Fixed
+
+- Music search no longer comes back empty while MusicBrainz is busy. MusicBrainz refuses part of all requests when it is over its limit, and one refusal paused music search for 30 seconds to 5 minutes. Busy answers are now asked again after a second, and the pause only starts after several in a row ([#15](https://github.com/DanCue44/Allseerr/issues/15)).
+
 ## 3.5.2.15 - 2026-12-03
 
 ### Fixed
