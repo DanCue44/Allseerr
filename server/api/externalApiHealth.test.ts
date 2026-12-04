@@ -15,7 +15,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 
 class TestCatalog extends ExternalAPI {
   constructor(publicCatalog: boolean) {
-    super('https://catalog.example.test', {}, { publicCatalog });
+    super(
+      'https://catalog.example.test',
+      {},
+      { publicCatalog, busyRetryDelay: 0 }
+    );
   }
 
   public installAdapter(adapter: AxiosAdapter): void {
@@ -43,6 +47,22 @@ const refused: AxiosAdapter = async (config) => {
     'ECONNREFUSED',
     config,
     undefined
+  );
+};
+
+const busy: AxiosAdapter = async (config) => {
+  throw new AxiosError(
+    'Request failed with status code 503',
+    'ERR_BAD_RESPONSE',
+    config,
+    undefined,
+    {
+      data: '',
+      status: 503,
+      statusText: 'Service Unavailable',
+      headers: {},
+      config,
+    }
   );
 };
 
@@ -102,6 +122,79 @@ describe('external API health', () => {
     recordServiceSuccess(service);
 
     assert.doesNotThrow(() => assertServiceAvailable(service));
+  });
+
+  it('treats busy answers as busy, not as an outage', () => {
+    const service = 'https://busy.example.test';
+    const now = 1_000_000;
+
+    for (let i = 0; i < 5; i++) {
+      recordServiceFailure(service, { response: { status: 503 } }, now);
+    }
+    assert.doesNotThrow(() => assertServiceAvailable(service, now + 1000));
+
+    recordServiceFailure(service, { response: { status: 429 } }, now);
+    assert.throws(
+      () => assertServiceAvailable(service, now + 1000),
+      ServiceUnavailableError
+    );
+  });
+
+  it('starts counting busy answers again after a good answer', () => {
+    const service = 'https://busy.example.test';
+    const now = 1_000_000;
+
+    for (let i = 0; i < 5; i++) {
+      recordServiceFailure(service, { response: { status: 503 } }, now);
+    }
+    recordServiceSuccess(service);
+    for (let i = 0; i < 5; i++) {
+      recordServiceFailure(service, { response: { status: 503 } }, now);
+    }
+
+    assert.doesNotThrow(() => assertServiceAvailable(service, now + 1000));
+  });
+
+  it('asks a busy public catalog again', async () => {
+    const api = new TestCatalog(true);
+    let calls = 0;
+    api.installAdapter(async (config) => {
+      calls++;
+      return calls === 1 ? busy(config) : ok({ found: true })(config);
+    });
+
+    assert.deepEqual(await api.fetch('/search'), { found: true });
+    assert.equal(calls, 2);
+    await api.fetch('/search');
+    assert.equal(calls, 3);
+  });
+
+  it('gives up on a request after three busy answers without pausing', async () => {
+    const api = new TestCatalog(true);
+    let calls = 0;
+    api.installAdapter(async (config) => {
+      calls++;
+      return calls <= 3 ? busy(config) : ok({ found: true })(config);
+    });
+
+    await assert.rejects(api.fetch('/search'), (e: AxiosError) => {
+      assert.equal(e.response?.status, 503);
+      return true;
+    });
+    assert.equal(calls, 3);
+    assert.deepEqual(await api.fetch('/search'), { found: true });
+  });
+
+  it('does not ask a refused connection again', async () => {
+    const api = new TestCatalog(true);
+    let calls = 0;
+    api.installAdapter(async (config) => {
+      calls++;
+      return refused(config);
+    });
+
+    await assert.rejects(api.fetch('/search'));
+    assert.equal(calls, 1);
   });
 
   it('fails at once while a public catalog is down', async () => {

@@ -2,6 +2,7 @@ import {
   assertServiceAvailable,
   getServiceKey,
   getStaleAnswer,
+  isBusyAnswer,
   recordServiceFailure,
   recordServiceSuccess,
   rememberStaleAnswer,
@@ -20,6 +21,28 @@ const DEFAULT_TTL = 300;
 // 10 seconds default rolling buffer (in ms)
 const DEFAULT_ROLLING_BUFFER = 10000;
 
+// A public catalog that answers busy (503, 429) is asked again this many
+// times, after a short wait, before the request fails
+const BUSY_RETRIES = 2;
+// Wait before asking a busy service again, unless it says how long (in ms)
+const BUSY_RETRY_DELAY = 1100;
+// Longest Retry-After honoured before giving up on the request (in ms)
+const LONGEST_RETRY_AFTER = 5000;
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/** How long a busy answer asks us to wait, from its Retry-After header */
+const retryAfterMs = (error: unknown, fallback: number): number => {
+  const header = (error as { response?: { headers?: Record<string, unknown> } })
+    ?.response?.headers?.['retry-after'];
+  const seconds = Number(header);
+
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(seconds * 1000, LONGEST_RETRY_AFTER)
+    : fallback;
+};
+
 export interface ExternalAPIOptions {
   nodeCache?: CacheStore;
   headers?: Record<string, unknown>;
@@ -35,6 +58,8 @@ export interface ExternalAPIOptions {
   // last good answer for up to a week meanwhile. Never for per-user or local
   // services, where a paused connection test would be confusing.
   publicCatalog?: boolean;
+  // Wait before asking a busy public catalog again, in ms (tests use 0)
+  busyRetryDelay?: number;
 }
 
 class ExternalAPI {
@@ -43,6 +68,7 @@ class ExternalAPI {
   private cache?: CacheStore;
   private service: string;
   private publicCatalog: boolean;
+  private busyRetryDelay: number;
 
   constructor(
     baseUrl: string,
@@ -63,6 +89,7 @@ class ExternalAPI {
     this.axios.interceptors.request.use(userAgentRequestInterceptor);
     this.service = getServiceKey(baseUrl);
     this.publicCatalog = options.publicCatalog ?? false;
+    this.busyRetryDelay = options.busyRetryDelay ?? BUSY_RETRY_DELAY;
 
     if (this.publicCatalog) {
       // Registered before the rate limiter, so it runs after a queued
@@ -111,7 +138,7 @@ class ExternalAPI {
 
     try {
       assertServiceAvailable(this.service);
-      const data = await request();
+      const data = await this.retryWhileBusy(request);
       if (keep(data)) {
         rememberStaleAnswer(cacheKey, data);
       }
@@ -125,6 +152,25 @@ class ExternalAPI {
       }
 
       throw e;
+    }
+  }
+
+  /**
+   * Asks a busy service again after a short wait. MusicBrainz refuses part
+   * of all requests with 503 while it is over its global limit, so a second
+   * try usually gets through. The rate limiter still spaces the tries.
+   */
+  private async retryWhileBusy<T>(request: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await request();
+      } catch (e) {
+        if (attempt >= BUSY_RETRIES || !isBusyAnswer(e)) {
+          throw e;
+        }
+
+        await sleep(retryAfterMs(e, this.busyRetryDelay));
+      }
     }
   }
 

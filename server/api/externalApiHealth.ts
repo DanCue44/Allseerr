@@ -12,6 +12,11 @@ import { LRUCache } from 'lru-cache';
 const FIRST_PAUSE = 30 * 1000;
 // Longest pause while a service stays down, in ms
 const LONGEST_PAUSE = 5 * 60 * 1000;
+// Busy answers (503, 429) in a row before a service is paused. A busy
+// service refuses some requests and answers the rest (MusicBrainz refuses
+// with 503 whenever it is over its global limit), so one refusal is not an
+// outage; a service that is really down refuses every request.
+const BUSY_ANSWERS_BEFORE_PAUSE = 6;
 
 const NETWORK_ERROR_CODES = new Set([
   'ECONNREFUSED',
@@ -26,6 +31,8 @@ const NETWORK_ERROR_CODES = new Set([
 
 interface ServiceState {
   failures: number;
+  // Busy answers since the last good answer or other failure
+  busy: number;
   pausedUntil: number;
 }
 
@@ -70,6 +77,16 @@ export const isServiceFailure = (error: unknown): boolean => {
 };
 
 /**
+ * Whether the service answered that it is busy (503 or 429): worth asking
+ * again shortly, unlike a refused connection or another server error
+ */
+export const isBusyAnswer = (error: unknown): boolean => {
+  const status = (error as { response?: { status?: number } })?.response
+    ?.status;
+  return status === 503 || status === 429;
+};
+
+/**
  * Throws a ServiceUnavailableError while the service is paused
  */
 export const assertServiceAvailable = (
@@ -84,9 +101,14 @@ export const assertServiceAvailable = (
 };
 
 export const recordServiceSuccess = (service: string): void => {
-  if (services.has(service)) {
+  const state = services.get(service);
+
+  if (state) {
     services.delete(service);
-    logger.info(`${service} is answering again`, { label: 'External API' });
+    // Only a service that was paused comes back; busy answers alone never paused it
+    if (state.failures > 0) {
+      logger.info(`${service} is answering again`, { label: 'External API' });
+    }
   }
 };
 
@@ -99,11 +121,21 @@ export const recordServiceFailure = (
     return;
   }
 
-  const state = services.get(service) ?? { failures: 0, pausedUntil: 0 };
+  const state = services.get(service) ?? {
+    failures: 0,
+    busy: 0,
+    pausedUntil: 0,
+  };
+
+  if (isBusyAnswer(error) && state.busy + 1 < BUSY_ANSWERS_BEFORE_PAUSE) {
+    services.set(service, { ...state, busy: state.busy + 1 });
+    return;
+  }
+
   const failures = state.failures + 1;
   const pause = Math.min(FIRST_PAUSE * 2 ** (failures - 1), LONGEST_PAUSE);
 
-  services.set(service, { failures, pausedUntil: now + pause });
+  services.set(service, { failures, busy: 0, pausedUntil: now + pause });
 
   if (failures === 1 || pause === LONGEST_PAUSE) {
     logger.warn(`${service} is not answering, pausing requests`, {
