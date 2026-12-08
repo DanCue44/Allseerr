@@ -42,6 +42,7 @@
   "components.Allseerr.AuthorDetails.works": "Works",
   "components.Allseerr.Biography.showless": "Show less",
   "components.Allseerr.Biography.showmore": "Show more",
+  "components.Allseerr.BookDetails.audibleid": "Audible ID",
   "components.Allseerr.BookDetails.audiobooklength": "Audiobook Length",
   "components.Allseerr.BookDetails.author": "{authorCount, plural, one {Author} other {Authors}}",
   "components.Allseerr.BookDetails.bookserviceid": "Book Service ID",

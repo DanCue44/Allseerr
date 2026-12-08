@@ -96,6 +96,7 @@ const messages = defineMessages('components.Allseerr.BookDetails', {
   openlibraryid: 'OpenLibrary ID',
   sourceid: '{source} ID',
   bookserviceid: 'Book Service ID',
+  audibleid: 'Audible ID',
   viewrequest: 'View {format} Request',
   managebook: 'Manage Book',
   readinaudiobookshelf: 'Read in Audiobookshelf',
@@ -792,6 +793,20 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                       className="font-mono text-xs hover:text-as-ink hover:underline"
                     >
                       {data.olId}
+                    </a>
+                  </DetailRow>
+                )}
+                {!!audiobookEdition?.asin && (
+                  <DetailRow label={intl.formatMessage(messages.audibleid)}>
+                    <a
+                      href={`https://www.audible.com/pd/${encodeURIComponent(
+                        audiobookEdition.asin
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-xs hover:text-as-ink hover:underline"
+                    >
+                      {audiobookEdition.asin}
                     </a>
                   </DetailRow>
                 )}
