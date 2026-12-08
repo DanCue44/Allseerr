@@ -4,6 +4,7 @@ import type {
   TrackedQueueItem,
 } from '@server/lib/stuckDownloads';
 import {
+  STUCK_FORGET_MS,
   STUCK_GRACE_MS,
   StuckDownloadMonitor,
   createFileStore,
@@ -183,28 +184,72 @@ describe('StuckDownloadMonitor', () => {
     );
   });
 
-  it('forgets a download that leaves the queue', () => {
+  it('forgets a download nobody was told about once it leaves the queue', () => {
+    const { store, saved } = memoryStore();
+    const monitor = new StuckDownloadMonitor(store);
+
+    monitor.update('chaptarr:0', [blocked()], START);
+    monitor.update('chaptarr:0', [], START + MINUTE);
+    assert.deepEqual(saved(), {});
+  });
+
+  it('remembers a reported download for a day after it leaves the queue', () => {
     const { store, saved } = memoryStore();
     const monitor = new StuckDownloadMonitor(store);
 
     monitor.update('chaptarr:0', [blocked()], START);
     monitor.update('chaptarr:0', [blocked()], START + STUCK_GRACE_MS);
+
+    const gone = START + STUCK_GRACE_MS + MINUTE;
+    monitor.update('chaptarr:0', [], gone);
     assert.deepEqual(Object.keys(saved()), [
       'chaptarr:0:download-1:importblocked',
     ]);
 
-    monitor.update('chaptarr:0', [], START + STUCK_GRACE_MS + MINUTE);
+    monitor.update('chaptarr:0', [], gone + STUCK_FORGET_MS - MINUTE);
+    assert.equal(Object.keys(saved()).length, 1);
+
+    monitor.update('chaptarr:0', [], gone + STUCK_FORGET_MS);
     assert.deepEqual(saved(), {});
 
-    // Grabbed again and stuck again, it is a new problem
-    monitor.update('chaptarr:0', [blocked()], START + 30 * MINUTE);
+    // Grabbed again and stuck again after that, it is a new problem
+    const later = gone + STUCK_FORGET_MS + MINUTE;
+    monitor.update('chaptarr:0', [blocked()], later);
     assert.equal(
+      monitor.update('chaptarr:0', [blocked()], later + STUCK_GRACE_MS).length,
+      1
+    );
+  });
+
+  it('does not report again when the server restarts with an empty queue', () => {
+    const { store } = memoryStore();
+    const monitor = new StuckDownloadMonitor(store);
+
+    monitor.update('chaptarr:0', [blocked()], START);
+    assert.equal(
+      monitor.update('chaptarr:0', [blocked()], START + STUCK_GRACE_MS).length,
+      1
+    );
+
+    // The server restarts: its queue is empty for a few polls, then back
+    monitor.update('chaptarr:0', [], START + 60 * MINUTE);
+    monitor.update('chaptarr:0', [], START + 61 * MINUTE);
+    for (const minutes of [62, 75, 120, 600]) {
+      assert.deepEqual(
+        monitor.update('chaptarr:0', [blocked()], START + minutes * MINUTE),
+        []
+      );
+    }
+
+    // Seen again, so the day starts over the next time it goes missing
+    monitor.update('chaptarr:0', [], START + 601 * MINUTE);
+    assert.deepEqual(
       monitor.update(
         'chaptarr:0',
         [blocked()],
-        START + 30 * MINUTE + STUCK_GRACE_MS
-      ).length,
-      1
+        START + 601 * MINUTE + STUCK_FORGET_MS - MINUTE
+      ),
+      []
     );
   });
 

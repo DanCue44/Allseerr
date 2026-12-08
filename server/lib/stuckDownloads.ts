@@ -24,6 +24,13 @@ export const PROBLEM_STATUSES = ['warning', 'error'];
 // has to stay stuck this long before anyone is told
 export const STUCK_GRACE_MS = 10 * 60 * 1000;
 
+/**
+ * How long a download the admins were told about is remembered after it
+ * last showed up stuck. A server that restarts answers with an empty or half
+ * loaded queue for a while, and forgetting right away would repeat the email.
+ */
+export const STUCK_FORGET_MS = 24 * 60 * 60 * 1000;
+
 export interface TrackedQueueItem {
   id: number;
   downloadId?: string;
@@ -116,6 +123,8 @@ export interface StuckDownloadEntry {
   // When the download was first seen stuck for this reason, in ms
   firstSeen: number;
   notified?: boolean;
+  // When a reported download was first missing from the queue, in ms
+  missingSince?: number;
 }
 
 export type StuckDownloadEntries = Record<string, StuckDownloadEntry>;
@@ -167,14 +176,16 @@ export const STUCK_DOWNLOADS_PATH = process.env.CONFIG_DIRECTORY
  * hands out each one once it has been stuck past the grace period. A
  * download is keyed on its download id and why it is stuck, so a download
  * that gets stuck in a new way is reported again. Downloads that leave the
- * queue, or are no longer stuck, are forgotten.
+ * queue, or are no longer stuck, are forgotten: right away when nobody was
+ * told yet, otherwise once they have been gone for STUCK_FORGET_MS.
  */
 export class StuckDownloadMonitor {
   private entries?: StuckDownloadEntries;
 
   public constructor(
     private store: StuckDownloadStore,
-    private graceMs = STUCK_GRACE_MS
+    private graceMs = STUCK_GRACE_MS,
+    private forgetMs = STUCK_FORGET_MS
   ) {}
 
   /**
@@ -214,6 +225,11 @@ export class StuckDownloadMonitor {
         changed = true;
       }
 
+      if (entry.missingSince !== undefined) {
+        delete entry.missingSince;
+        changed = true;
+      }
+
       if (!entry.notified && now - entry.firstSeen >= this.graceMs) {
         entry.notified = true;
         changed = true;
@@ -222,7 +238,19 @@ export class StuckDownloadMonitor {
     }
 
     for (const key of Object.keys(entries)) {
-      if (key.startsWith(prefix) && !seen.has(key)) {
+      if (!key.startsWith(prefix) || seen.has(key)) {
+        continue;
+      }
+
+      const entry = entries[key];
+
+      if (!entry.notified) {
+        delete entries[key];
+        changed = true;
+      } else if (entry.missingSince === undefined) {
+        entry.missingSince = now;
+        changed = true;
+      } else if (now - entry.missingSince >= this.forgetMs) {
         delete entries[key];
         changed = true;
       }
