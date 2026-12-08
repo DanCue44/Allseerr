@@ -1,5 +1,6 @@
 import BlocklistButton from '@app/components/BlocklistButton';
 import BookRecordings from '@app/components/BookRecordings';
+import BookSeries from '@app/components/BookSeries';
 import BookFormatIndicators from '@app/components/Common/BookFormatIndicators';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -536,6 +537,7 @@ const BookDetails = ({ book }: BookDetailsProps) => {
             statusAudio={data.mediaInfo?.statusAudio}
             onRequested={() => revalidate()}
           />
+          <BookSeries bookId={data.olId} />
         </div>
         <div className="media-overview-right">
           <div className="media-facts">

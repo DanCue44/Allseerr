@@ -1,9 +1,6 @@
 import { TitleHero } from '@app/components/Allseerr/Title';
-import {
-  BookCoverCard,
-  CoverCard,
-  coverGridClass,
-} from '@app/components/Allseerr/Title/CoverCard';
+import AudibleBookCard from '@app/components/Allseerr/Title/AudibleBookCard';
+import { coverGridClass } from '@app/components/Allseerr/Title/CoverCard';
 import ScrollingTitle from '@app/components/Allseerr/Title/ScrollingTitle';
 import { chip } from '@app/components/Allseerr/Title/styles';
 import HeadphonesIcon from '@app/components/Common/HeadphonesIcon';
@@ -12,13 +9,11 @@ import PageTitle from '@app/components/Common/PageTitle';
 import ErrorPage from '@app/pages/_error';
 import defineMessages from '@app/utils/defineMessages';
 import { ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
-import { BookOpenIcon } from '@heroicons/react/24/solid';
 import { MediaStatus } from '@server/constants/media';
 import type {
   NarratorBook,
   NarratorDetails as NarratorDetailsType,
 } from '@server/lib/narrators';
-import type { BookResult } from '@server/models/Search';
 import { useRouter } from 'next/router';
 import { useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -69,47 +64,6 @@ const filterTest: Record<BooksFilter, (book: NarratorBook) => boolean> = {
 // Asks again while books are still being matched, a few times at most
 const MAX_REFRESHES = 25;
 const REFRESH_INTERVAL_MS = 4000;
-
-const toBookResult = (book: NarratorBook, olId: string): BookResult => ({
-  id: olId,
-  mediaType: 'book',
-  title: book.title,
-  authorName: book.authors.join(', ') || undefined,
-  firstPublishYear: book.releaseDate
-    ? Number(book.releaseDate.slice(0, 4)) || undefined
-    : undefined,
-  posterPath: book.coverUrl,
-  mediaInfo: book.mediaInfo,
-});
-
-const NarratorBookCard = ({
-  book,
-  subtitle,
-}: {
-  book: NarratorBook;
-  subtitle?: string;
-}) => {
-  // Books not matched to an OpenLibrary work open a book search instead
-  if (!book.olId) {
-    return (
-      <CoverCard
-        href={`/search?type=book&query=${encodeURIComponent(
-          [book.title, book.authors[0]].filter(Boolean).join(' ')
-        )}`}
-        shape="book"
-        title={book.title}
-        subtitle={subtitle}
-        image={book.coverUrl}
-        imageType="book"
-        fallbackIcon={<BookOpenIcon />}
-      />
-    );
-  }
-
-  return (
-    <BookCoverCard book={toBookResult(book, book.olId)} subtitle={subtitle} />
-  );
-};
 
 /**
  * A narrator's audiobooks, grouped by author, then series in series order,
@@ -323,7 +277,7 @@ const NarratorDetails = () => {
                   </h4>
                   <div className={coverGridClass}>
                     {series.books.map((book) => (
-                      <NarratorBookCard
+                      <AudibleBookCard
                         key={`book-${book.asin}`}
                         book={book}
                         subtitle={
@@ -347,7 +301,7 @@ const NarratorDetails = () => {
                   )}
                   <div className={coverGridClass}>
                     {author.standalone.map((book) => (
-                      <NarratorBookCard
+                      <AudibleBookCard
                         key={`book-${book.asin}`}
                         book={book}
                         subtitle={releaseYear(book)}

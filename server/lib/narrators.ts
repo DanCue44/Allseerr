@@ -211,7 +211,7 @@ export const narratorBooksFrom = (
 
 // A series place as a number, places such as "1-3" sort by their start and
 // books without one go last
-const seriesPlace = (book: NarratorBook): number => {
+export const seriesPlace = (book: NarratorBook): number => {
   const value = Number.parseFloat(book.series?.position ?? '');
 
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
@@ -284,7 +284,7 @@ export const groupNarratorBooks = (
 
 const matchCacheKey = (asin: string) => `narrator-work:${asin}`;
 
-const getCachedWork = (asin: string): string | null | undefined =>
+export const getCachedWork = (asin: string): string | null | undefined =>
   cacheManager
     .getCache('audible')
     .data.get<{ olId: string | null }>(matchCacheKey(asin))?.olId;
@@ -385,7 +385,7 @@ const matchWorks = async (books: NarratorBook[]): Promise<void> => {
  * Matches books to their works, waiting at most the budget. Matching that
  * runs over carries on in the background.
  */
-const matchWorksWithin = async (
+export const matchWorksWithin = async (
   key: string,
   books: NarratorBook[],
   budget: number

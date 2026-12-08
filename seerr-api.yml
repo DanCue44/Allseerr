@@ -14373,6 +14373,54 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BookDetails'
+  /book/{bookId}/series:
+    get:
+      summary: Get the series of a book
+      description: Returns the series a book belongs to and its books in series order, from the Audible catalog of the discover region, 100 books at most, one per book. The series is the one Audible lists for the book's audiobook edition, so a book without an audiobook there, a book outside a series and a series of a single book answer with `null`. Books are matched to OpenLibrary works for their request status; matching waits a few seconds at most and `pending` counts the books still being matched, so the page can ask again.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          description: OpenLibrary work ID, or for a book found through the Talearr or Chaptarr lookup its work ID there (such as `hc:194793`)
+          schema:
+            type: string
+            example: OL45804W
+      responses:
+        '200':
+          description: The series of the book, or null
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                properties:
+                  asin:
+                    type: string
+                    description: Audible's ID of the series
+                  name:
+                    type: string
+                    example: The Wheel of Time
+                  position:
+                    type: string
+                    description: The place of the book in the series
+                    example: '2'
+                  currentAsin:
+                    type: string
+                    description: Audible's ID of the book's audiobook edition
+                  totalBooks:
+                    type: number
+                  truncated:
+                    type: boolean
+                  pending:
+                    type: number
+                  books:
+                    type: array
+                    items:
+                      type: object
+        '404':
+          description: Not a book ID
   /book/{bookId}/recordings:
     get:
       summary: Get the recordings of a book's audiobook

@@ -24,6 +24,7 @@ import {
 } from '@app/components/Allseerr/Title/styles';
 import BlocklistButton from '@app/components/BlocklistButton';
 import BookRecordings from '@app/components/BookRecordings';
+import BookSeries from '@app/components/BookSeries';
 import BookFormatIndicators from '@app/components/Common/BookFormatIndicators';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -799,6 +800,8 @@ const BookDetails = ({ book }: BookDetailsProps) => {
             </Card>
           </div>
         </section>
+
+        <BookSeries bookId={data.olId} ambient />
 
         {moreByAuthor.length > 0 && (
           <CoverRail

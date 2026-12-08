@@ -4,7 +4,11 @@ import MetadataBookAudio from '@server/entity/MetadataBookAudio';
 import cacheManager from '@server/lib/cache';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
-import type { AudibleProduct, AudibleProductsResponse } from './interfaces';
+import type {
+  AudibleProduct,
+  AudibleProductResponse,
+  AudibleProductsResponse,
+} from './interfaces';
 import { findAudiobookMatch } from './match';
 
 // Catalog searches and the answer per book are kept for a week
@@ -17,6 +21,10 @@ const NUM_RESULTS = 10;
 // time, and kept a day as new recordings come out
 const NARRATOR_PAGE_SIZE = 50;
 const NARRATOR_CACHE_TTL = 86400;
+// Series listings change when a new book comes out, so they are kept a day
+const SERIES_CACHE_TTL = 86400;
+// Products the catalog answers for in one request by id
+const PRODUCTS_BATCH_SIZE = 50;
 // Saved answers are asked again after this long. Books without an
 // audiobook are checked more often, as editions keep being recorded.
 const FOUND_STALE_AFTER = 90 * 24 * 60 * 60 * 1000;
@@ -165,6 +173,56 @@ class Audible extends ExternalAPI {
       products: data.products ?? [],
       total: data.total_results ?? data.products?.length ?? 0,
     };
+  }
+
+  /**
+   * One catalog entry by its id, with the series it belongs to. For a
+   * series id the entry lists the books of the series. Undefined when the
+   * catalog has no such entry.
+   */
+  public async getProduct(asin: string): Promise<AudibleProduct | undefined> {
+    const data = await this.get<AudibleProductResponse>(
+      `/catalog/products/${encodeURIComponent(asin)}`,
+      {
+        params: {
+          response_groups: 'product_attrs,series,relationships',
+        },
+      },
+      SERIES_CACHE_TTL
+    );
+
+    return data.product;
+  }
+
+  /**
+   * Catalog entries by their ids, in the order asked for. Ids the catalog
+   * does not know are left out.
+   */
+  public async getProducts(asins: string[]): Promise<AudibleProduct[]> {
+    const products: AudibleProduct[] = [];
+
+    for (let i = 0; i < asins.length; i += PRODUCTS_BATCH_SIZE) {
+      const batch = asins.slice(i, i + PRODUCTS_BATCH_SIZE);
+      const data = await this.get<AudibleProductsResponse>(
+        '/catalog/products',
+        {
+          params: {
+            asins: batch.join(','),
+            response_groups: 'contributors,product_attrs,media,series',
+            image_sizes: COVER_SIZE,
+          },
+        },
+        SERIES_CACHE_TTL
+      );
+
+      products.push(...(data.products ?? []));
+    }
+
+    const order = new Map(asins.map((asin, index) => [asin, index]));
+
+    return products.sort(
+      (a, b) => (order.get(a.asin) ?? 0) - (order.get(b.asin) ?? 0)
+    );
   }
 
   /**

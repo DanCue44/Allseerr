@@ -14,6 +14,7 @@ import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import MetadataBookAudio from '@server/entity/MetadataBookAudio';
 import { getAudiobookshelfLinks } from '@server/lib/audiobookshelfItem';
+import { getBookSeries } from '@server/lib/bookSeries';
 import { getGrimmoryLinks, grimmoryServes } from '@server/lib/grimmoryItem';
 import {
   getServiceBook,
@@ -223,6 +224,45 @@ bookRoutes.get<{ id: string }>('/:id/ebook', async (req, res, next) => {
       olId: req.params.id,
     });
     return next({ status: 404, message: 'Book not found.' });
+  }
+});
+
+/**
+ * The series a book belongs to and its books in order, from Audible's
+ * listing of the book's audiobook edition. Answers with null when the book
+ * has no audiobook there or is in no series.
+ */
+bookRoutes.get<{ id: string }>('/:id/series', async (req, res, next) => {
+  if (!isBookId(req.params.id)) {
+    return next({ status: 404, message: 'Book not found.' });
+  }
+
+  try {
+    const { title, authors } = await getWorkTitleAndAuthors(req.params.id);
+    const edition = await getAudible()
+      .getAvailability(req.params.id, title, authors)
+      .catch((): AudiobookAvailability => ({ exists: null }));
+
+    if (!edition.asin) {
+      return res.status(200).json(null);
+    }
+
+    const series = await getBookSeries(req.params.id, edition.asin);
+
+    if (series) {
+      for (const book of series.books) {
+        book.mediaInfo = book.mediaInfo?.filter(req.user);
+      }
+    }
+
+    return res.status(200).json(series);
+  } catch (e) {
+    logger.debug('Something went wrong retrieving a book series', {
+      label: 'API',
+      errorMessage: e.message,
+      olId: req.params.id,
+    });
+    return res.status(200).json(null);
   }
 });
 

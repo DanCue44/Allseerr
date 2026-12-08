@@ -18,6 +18,22 @@ export interface AudibleProduct {
   series?: AudibleSeries[];
   release_date?: string;
   language?: string;
+  // From the relationships response group. A series lists its books here.
+  relationships?: AudibleRelationship[];
+}
+
+export interface AudibleRelationship {
+  asin?: string;
+  relationship_to_product?: string;
+  relationship_type?: string;
+  // The place in the series as shown, such as "2" or "1-3"
+  sequence?: string;
+  // The place in the series as a number to order by
+  sort?: string;
+}
+
+export interface AudibleProductResponse {
+  product?: AudibleProduct;
 }
 
 export interface AudibleSeries {
