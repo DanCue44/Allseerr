@@ -866,7 +866,6 @@
   "components.BookRecordings.unknownnarrator": "Unknown narrator",
   "components.BookSeries.count": "{count, plural, one {# book} other {# books}}",
   "components.BookSeries.matching": "Looking up {count, plural, one {# book} other {# books}}...",
-  "components.BookSeries.place": "Book {position} of {count}",
   "components.BookSeries.series": "{name} series",
   "components.BookSeries.seriesplace": "Book {position}",
   "components.BookSeries.thisbook": "This book",

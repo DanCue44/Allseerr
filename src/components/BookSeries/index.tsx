@@ -9,7 +9,6 @@ import useSWR from 'swr';
 
 const messages = defineMessages('components.BookSeries', {
   series: '{name} series',
-  place: 'Book {position} of {count}',
   count: '{count, plural, one {# book} other {# books}}',
   seriesplace: 'Book {position}',
   thisbook: 'This book',
@@ -53,19 +52,12 @@ const BookSeries = ({ bookId, ambient }: BookSeriesProps) => {
   }
 
   const title = intl.formatMessage(messages.series, { name: data.name });
-  // Places such as "1-3" or "2.5" are shown as they are, without a total
-  const wholePlace = /^\d+$/.test(data.position ?? '');
+  // Extras without a place are listed too, so the count is not "of" a total
   const summary = [
     data.position
-      ? wholePlace && !data.truncated
-        ? intl.formatMessage(messages.place, {
-            position: data.position,
-            count: data.totalBooks,
-          })
-        : intl.formatMessage(messages.seriesplace, {
-            position: data.position,
-          })
-      : intl.formatMessage(messages.count, { count: data.totalBooks }),
+      ? intl.formatMessage(messages.seriesplace, { position: data.position })
+      : undefined,
+    intl.formatMessage(messages.count, { count: data.totalBooks }),
     data.pending > 0 && refreshes < MAX_REFRESHES
       ? intl.formatMessage(messages.matching, { count: data.pending })
       : undefined,
@@ -93,9 +85,11 @@ const BookSeries = ({ bookId, ambient }: BookSeriesProps) => {
           {summary}
         </span>
       </div>
+      {/* The classic column grows with its content, so there the rail
+          takes no width of its own and scrolls inside the column */}
       <div
         className={`flex gap-4 overflow-x-auto pb-2 ${
-          ambient ? '-mx-4 px-4 lg:-mx-10 lg:px-10' : ''
+          ambient ? '-mx-4 px-4 lg:-mx-10 lg:px-10' : 'w-0 min-w-full'
         }`}
       >
         {data.books.map((book) => {
