@@ -2,6 +2,17 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.17 - 2026-12-09
+
+### Added
+
+- A book page shows the series the book belongs to, in order, with each book's status ([Discussion #17](https://github.com/DanCue44/Allseerr/discussions/17)).
+- The book details show the Audible ID of the audiobook edition.
+
+### Fixed
+
+- The Book Download Needs Attention email is no longer sent again for every stuck download after the book server restarts ([#18](https://github.com/DanCue44/Allseerr/issues/18)).
+
 ## 3.5.2.16 - 2026-12-04
 
 ### Fixed
