@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.20 - 2026-12-10
+
+### Changed
+
+- On phones, the buttons at the top of the page sit a little lower, so the soft band iOS draws under the status bar no longer blurs their top edge.
+
 ## 3.5.2.19 - 2026-12-10
 
 ### Fixed
