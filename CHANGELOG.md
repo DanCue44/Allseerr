@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.19 - 2026-12-10
+
+### Fixed
+
+- When Allseerr is opened from the iPhone Home Screen, artwork at the top of the home page and title pages now runs up under the status bar. It used to stop below it, leaving a dark strip with a soft edge just above the buttons at the top.
+
 ## 3.5.2.18 - 2026-12-10
 
 ### Fixed
