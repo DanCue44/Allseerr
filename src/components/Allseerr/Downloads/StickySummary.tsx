@@ -13,9 +13,9 @@ export interface SummaryItem {
 // Same translucent ground as the floating header pills
 const glass = 'bg-as-ground/95 lg:bg-as-ground/80 lg:backdrop-blur-xl';
 
-// Header bottom plus a small gap: phones have a 44px header 14px down,
+// Header bottom plus a small gap: phones have a 44px header 25px down,
 // desktop a 52px header 24px down, both below the safe area
-const PHONE_TOP = 'calc(4.125rem + env(safe-area-inset-top))';
+const PHONE_TOP = 'calc(4.8125rem + env(safe-area-inset-top))';
 const DESKTOP_TOP = 'calc(5.25rem + env(safe-area-inset-top))';
 
 /**

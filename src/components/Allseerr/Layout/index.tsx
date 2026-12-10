@@ -447,8 +447,9 @@ const AmbientShell = ({ children }: LayoutProps) => {
           showPhoneSearch ? 'bg-as-ground pb-2.5' : ''
         }`}
         // Clears the status bar when added to the home screen, where the
-        // page runs underneath it
-        style={{ paddingTop: 'calc(0.875rem + env(safe-area-inset-top))' }}
+        // page runs underneath it. The extra room keeps the buttons below the
+        // soft band iOS draws under the status bar
+        style={{ paddingTop: 'calc(1.5625rem + env(safe-area-inset-top))' }}
       >
         {showPhoneSearch ? (
           <div className="flex items-center gap-2">
