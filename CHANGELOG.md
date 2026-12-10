@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.18 - 2026-12-10
+
+### Fixed
+
+- On iPhone, the top edge of the search bar no longer looks blurred. The search bar now has a solid background behind it while search is open.
+
 ## 3.5.2.17 - 2026-12-09
 
 ### Added
