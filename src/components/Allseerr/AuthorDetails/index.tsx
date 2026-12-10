@@ -171,7 +171,7 @@ const AuthorDetails = () => {
   const externalLinkClass = `${chip} inline-flex flex-none items-center gap-1.5 [&_svg]:h-3.5 [&_svg]:w-3.5`;
 
   return (
-    <div className="relative -mx-4 -mt-20 pb-10 lg:-mt-28">
+    <div className="as-bleed-top relative -mx-4 pb-10">
       <PageTitle title={data.name} />
       <BulkRequestTransition show={showCatalogModal}>
         <AuthorCatalogRequestModal

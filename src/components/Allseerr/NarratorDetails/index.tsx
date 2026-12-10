@@ -153,7 +153,7 @@ const NarratorDetails = () => {
   const releaseYear = (book: NarratorBook) => book.releaseDate?.slice(0, 4);
 
   return (
-    <div className="relative -mx-4 -mt-20 pb-10 lg:-mt-28">
+    <div className="as-bleed-top relative -mx-4 pb-10">
       <PageTitle title={data.name} />
       <TitleHero
         imageType="book"

@@ -744,7 +744,7 @@ const FeaturedHero = ({ mediaFilter = 'all' }: FeaturedHeroProps) => {
 
   if (!count) {
     return (
-      <div className="-mx-4 -mt-20 mb-8 h-[27rem] animate-pulse bg-as-surface/40 lg:mx-0 lg:mt-0 lg:h-[28rem] lg:rounded-3xl" />
+      <div className="as-bleed-hero -mx-4 mb-8 animate-pulse bg-as-surface/40 lg:mx-0 lg:mt-0 lg:h-[28rem] lg:rounded-3xl" />
     );
   }
 
@@ -759,7 +759,7 @@ const FeaturedHero = ({ mediaFilter = 'all' }: FeaturedHeroProps) => {
       tabIndex={0}
       aria-roledescription="carousel"
       aria-label={intl.formatMessage(messages.featured)}
-      className="relative -mx-4 -mt-20 mb-8 h-[27rem] touch-pan-y select-none overflow-hidden bg-as-ground outline-none focus-visible:ring-2 focus-visible:ring-as-accent lg:mx-0 lg:mt-0 lg:h-[28rem] lg:rounded-3xl lg:border lg:border-as-line"
+      className="as-bleed-hero relative -mx-4 mb-8 touch-pan-y select-none overflow-hidden bg-as-ground outline-none focus-visible:ring-2 focus-visible:ring-as-accent lg:mx-0 lg:mt-0 lg:h-[28rem] lg:rounded-3xl lg:border lg:border-as-line"
       onPointerEnter={(event) =>
         event.pointerType === 'mouse' && setPaused(true)
       }

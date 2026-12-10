@@ -339,7 +339,7 @@ const BookDetails = ({ book }: BookDetailsProps) => {
     data.authors[0]?.name || authorData?.name || authorNames;
 
   return (
-    <div className="relative -mx-4 -mt-20 pb-10 lg:-mt-28">
+    <div className="as-bleed-top relative -mx-4 pb-10">
       <PageTitle title={[data.title, authorNames]} />
       <RequestModal
         type="book"

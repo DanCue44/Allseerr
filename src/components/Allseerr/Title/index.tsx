@@ -85,7 +85,7 @@ export const TitleHero = ({
     <>
       <section
         className={`relative overflow-hidden bg-as-tile lg:h-[600px] ${
-          compact ? 'h-[250px]' : 'h-[330px]'
+          compact ? 'as-title-backdrop-compact' : 'as-title-backdrop'
         }`}
       >
         {backdropSrc && (

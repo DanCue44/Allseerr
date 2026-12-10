@@ -117,7 +117,7 @@ const ArtistDetails = () => {
     }) && data.releaseGroups.length > 0;
 
   return (
-    <div className="relative -mx-4 -mt-20 pb-10 lg:-mt-28">
+    <div className="as-bleed-top relative -mx-4 pb-10">
       <PageTitle title={data.name} />
       <BulkRequestTransition show={showDiscographyModal}>
         <DiscographyRequestModal

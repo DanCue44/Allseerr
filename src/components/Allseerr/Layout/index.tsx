@@ -262,7 +262,15 @@ const AmbientShell = ({ children }: LayoutProps) => {
       data-palette={AMBIENT_PALETTE}
     >
       <div className="pwa-only fixed inset-0 z-20 h-1 w-full border-as-line md:border-t" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-gradient-to-b from-as-surface/70 to-transparent" />
+      {/* Starts under the status bar, so its top edge is not a line across
+          the page just above the header pills */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bg-gradient-to-b from-as-surface/70 to-transparent"
+        style={{
+          top: 'calc(-1 * env(safe-area-inset-top))',
+          height: 'calc(20rem + env(safe-area-inset-top))',
+        }}
+      />
 
       {/* Desktop: separate floating pills, as in the design */}
       <header

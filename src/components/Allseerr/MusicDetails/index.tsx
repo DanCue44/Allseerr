@@ -260,7 +260,7 @@ const MusicDetails = ({ album }: MusicDetailsProps) => {
     .slice(0, 20);
 
   return (
-    <div className="relative -mx-4 -mt-20 pb-10 lg:-mt-28">
+    <div className="as-bleed-top relative -mx-4 pb-10">
       <PageTitle title={[data.title, data.artistCredit]} />
       <RequestModal
         type="music"

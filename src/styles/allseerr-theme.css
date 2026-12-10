@@ -235,6 +235,35 @@
   border-radius: 22px;
 }
 
+/* Artwork at the top of a page runs up under the status bar. The page is
+   padded down by the status bar's height (env(safe-area-inset-top), which is
+   only set when Allseerr runs from the Home Screen), so artwork that only
+   pulled itself up past the header left a dark strip under the status bar. */
+@media (max-width: 1023px) {
+  [data-palette] .as-bleed-top {
+    margin-top: calc(-5rem - env(safe-area-inset-top));
+  }
+
+  [data-palette] .as-title-backdrop {
+    height: calc(330px + env(safe-area-inset-top));
+  }
+
+  [data-palette] .as-title-backdrop-compact {
+    height: calc(250px + env(safe-area-inset-top));
+  }
+
+  [data-palette] .as-bleed-hero {
+    margin-top: calc(-5rem - env(safe-area-inset-top));
+    height: calc(27rem + env(safe-area-inset-top));
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-palette] .as-bleed-top {
+    margin-top: -7rem;
+  }
+}
+
 /* Floating buttons sit above the Ambient tab bar on phones and tablets */
 @media (max-width: 1023px) {
   [data-palette] .absolute-bottom-shift {
