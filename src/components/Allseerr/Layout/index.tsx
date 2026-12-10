@@ -432,7 +432,12 @@ const AmbientShell = ({ children }: LayoutProps) => {
 
       {/* Phone and tablet: circle buttons up top, icon tab bar below */}
       <header
-        className="fixed inset-x-0 top-0 z-30 px-3.5 lg:hidden"
+        // While searching, a solid bar sits behind the pill: Safari blurs the
+        // top edge of the page when nothing solid is there, which smeared the
+        // top of the search pill
+        className={`fixed inset-x-0 top-0 z-30 px-3.5 lg:hidden ${
+          showPhoneSearch ? 'bg-as-ground pb-2.5' : ''
+        }`}
         // Clears the status bar when added to the home screen, where the
         // page runs underneath it
         style={{ paddingTop: 'calc(0.875rem + env(safe-area-inset-top))' }}
