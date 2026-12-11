@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.23 - 2026-12-11
+
+### Fixed
+
+- On some folding phones the tabs stayed in the bar at the bottom instead of moving into the status bar column. The side column is now recognised more reliably, including just after the app opens.
+
 ## 3.5.2.22 - 2026-12-11
 
 ### Changed
