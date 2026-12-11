@@ -113,8 +113,8 @@ const AmbientShell = ({ children }: LayoutProps) => {
   const [isSearchOpen, setSearchOpen] = useState(false);
   // A folding phone keeps its status bar in a column down the right side of
   // the screen. Styles cannot ask how wide a safe area is, so measure it: a
-  // wide inset on the right with none on the left is that column (a phone on
-  // its side has the same inset on both sides)
+  // wide inset on the right that is clearly wider than the one on the left is
+  // that column (a phone on its side has the same inset on both sides)
   const [hasSideColumn, setSideColumn] = useState(false);
 
   useEffect(() => {
@@ -126,16 +126,27 @@ const AmbientShell = ({ children }: LayoutProps) => {
     document.body.appendChild(probe);
     const measure = () => {
       const style = getComputedStyle(probe);
-      setSideColumn(
-        parseFloat(style.paddingRight) >= 60 &&
-          parseFloat(style.paddingLeft) === 0
-      );
+      const left = parseFloat(style.paddingLeft) || 0;
+      const right = parseFloat(style.paddingRight) || 0;
+      setSideColumn(right >= 48 && right - left >= 32);
     };
     measure();
+    // A Home Screen app can report its safe areas a moment after it opens,
+    // with no resize to announce them, so look again shortly afterwards
+    const timers = [100, 400, 1200, 3000].map((delay) =>
+      window.setTimeout(measure, delay)
+    );
     window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    window.addEventListener('pageshow', measure);
+    document.addEventListener('visibilitychange', measure);
 
     return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
       window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+      window.removeEventListener('pageshow', measure);
+      document.removeEventListener('visibilitychange', measure);
       probe.remove();
     };
   }, []);
