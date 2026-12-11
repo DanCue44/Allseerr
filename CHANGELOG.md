@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.24 - 2026-12-11
+
+### Added
+
+- Admins see a "Screen" line under the version in the phone menu with what the device reports about its screen size and safe areas. It is there to diagnose layout problems on unusual screens such as folding phones.
+
 ## 3.5.2.23 - 2026-12-11
 
 ### Fixed
