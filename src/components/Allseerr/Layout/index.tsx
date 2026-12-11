@@ -111,6 +111,34 @@ const AmbientShell = ({ children }: LayoutProps) => {
   const { setLocale } = useLocale();
   const [isMoreOpen, setMoreOpen] = useState(false);
   const [isSearchOpen, setSearchOpen] = useState(false);
+  // A folding phone keeps its status bar in a column down the right side of
+  // the screen. Styles cannot ask how wide a safe area is, so measure it: a
+  // wide inset on the right with none on the left is that column (a phone on
+  // its side has the same inset on both sides)
+  const [hasSideColumn, setSideColumn] = useState(false);
+
+  useEffect(() => {
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;visibility:hidden;pointer-events:none;' +
+      'padding-left:env(safe-area-inset-left);' +
+      'padding-right:env(safe-area-inset-right)';
+    document.body.appendChild(probe);
+    const measure = () => {
+      const style = getComputedStyle(probe);
+      setSideColumn(
+        parseFloat(style.paddingRight) >= 60 &&
+          parseFloat(style.paddingLeft) === 0
+      );
+    };
+    measure();
+    window.addEventListener('resize', measure);
+
+    return () => {
+      window.removeEventListener('resize', measure);
+      probe.remove();
+    };
+  }, []);
   const { data: requestResponse } = useSWR('/api/v1/request/count', {
     revalidateOnMount: true,
   });
@@ -260,6 +288,7 @@ const AmbientShell = ({ children }: LayoutProps) => {
     <div
       className="as-shell min-h-full bg-as-ground font-body text-as-ink"
       data-palette={AMBIENT_PALETTE}
+      data-side-column={hasSideColumn ? '' : undefined}
     >
       <div className="pwa-only fixed inset-0 z-20 h-1 w-full border-as-line md:border-t" />
       {/* Starts under the status bar, so its top edge is not a line across
@@ -443,7 +472,7 @@ const AmbientShell = ({ children }: LayoutProps) => {
         // While searching, a solid bar sits behind the pill: Safari blurs the
         // top edge of the page when nothing solid is there, which smeared the
         // top of the search pill
-        className={`fixed inset-x-0 top-0 z-30 lg:hidden ${
+        className={`as-phone-header fixed inset-x-0 top-0 z-30 lg:hidden ${
           showPhoneSearch ? 'bg-as-ground pb-2.5' : ''
         }`}
         // Clears the status bar when added to the home screen, where the
@@ -553,7 +582,7 @@ const AmbientShell = ({ children }: LayoutProps) => {
       </header>
 
       <nav
-        className="pointer-events-none fixed bottom-3.5 z-40 lg:hidden"
+        className="as-tabbar pointer-events-none fixed bottom-3.5 z-40 lg:hidden"
         style={{
           marginBottom: 'env(safe-area-inset-bottom)',
           left: 'calc(0.75rem + env(safe-area-inset-left))',
@@ -561,9 +590,12 @@ const AmbientShell = ({ children }: LayoutProps) => {
         }}
       >
         {/* For You and every space; Requests and More sit in the top bar.
-            On a tablet-wide screen the bar keeps a phone's width, centred */}
+            On a tablet-wide screen the bar keeps a phone's width, centred.
+            On a folding phone it moves into the status bar column, under
+            the clock, and on other wide, short screens it turns into a rail
+            down the left edge; see as-tabbar in the theme styles */}
         <div
-          className="pointer-events-auto mx-auto grid h-16 items-center rounded-[32px] bg-as-surface shadow-[0_10px_30px_rgba(0,0,0,0.45)] md:max-w-[480px]"
+          className="as-tabbar-pill pointer-events-auto mx-auto grid h-16 items-center rounded-[32px] bg-as-surface shadow-[0_10px_30px_rgba(0,0,0,0.45)] md:max-w-[480px]"
           style={{
             gridTemplateColumns: `repeat(${tabBarLinks.length}, minmax(0, 1fr))`,
           }}
@@ -671,10 +703,10 @@ const AmbientShell = ({ children }: LayoutProps) => {
         </div>
       </Transition>
 
-      <div className="relative">
+      <div className="as-rail-offset relative">
         <PullToRefresh />
         <main
-          className="relative z-0 pb-28 pt-20 focus:outline-none lg:pb-10 lg:pt-28"
+          className="as-rail-main relative z-0 pb-28 pt-20 focus:outline-none lg:pb-10 lg:pt-28"
           tabIndex={0}
         >
           <div className="max-w-8xl mx-auto px-4">
