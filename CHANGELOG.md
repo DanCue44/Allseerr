@@ -2,6 +2,13 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.21 - 2026-12-11
+
+### Fixed
+
+- On a folding phone opened from the Home Screen, where the status bar sits in a column down one side, the buttons at the top of the page and the edit button no longer hide under that column, and artwork at the top of the home page and title pages runs out under it instead of stopping short.
+- On a folding phone that is open, the tab bar is a centered pill instead of stretching across the whole screen.
+
 ## 3.5.2.20 - 2026-12-10
 
 ### Changed
