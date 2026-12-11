@@ -2,6 +2,13 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.22 - 2026-12-11
+
+### Changed
+
+- On a folding phone opened from the Home Screen, the tabs now sit in the status bar column down the side, under the clock, instead of in a bar floating over the bottom of the page.
+- On a small tablet held sideways, the tabs are a rail down the left edge with artwork running behind it.
+
 ## 3.5.2.21 - 2026-12-11
 
 ### Fixed
