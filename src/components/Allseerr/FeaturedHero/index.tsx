@@ -820,7 +820,7 @@ const FeaturedHero = ({ mediaFilter = 'all' }: FeaturedHeroProps) => {
       {/* The dots stay put while the slides move, level with View Details
           and left of the cover on wide screens */}
       <div
-        className={`absolute bottom-5 right-5 flex h-10 items-center gap-1.5 lg:bottom-10 ${
+        className={`as-hero-dots absolute bottom-5 right-5 flex h-10 items-center gap-1.5 lg:bottom-10 ${
           current.cover
             ? current.cover.type === 'music'
               ? 'lg:right-[23.5rem]'
@@ -955,7 +955,7 @@ const SlideContent = ({
   label: string;
   details: string;
 }) => (
-  <div className="relative flex h-full items-end gap-8 p-5 lg:p-10">
+  <div className="as-hero-content relative flex h-full items-end gap-8 p-5 lg:p-10">
     <div className="flex min-w-0 flex-1 flex-col justify-end">
       {slide.cover && (
         <Link

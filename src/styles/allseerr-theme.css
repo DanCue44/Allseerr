@@ -258,6 +258,36 @@
   }
 }
 
+/* Some screens keep the status bar in a column down one side (a folding
+   phone, or a phone on its side). The page is padded clear of it, so artwork
+   runs out under that column the same way it runs under a status bar on top,
+   while text and buttons stay clear of it. */
+@media (max-width: 1023px) {
+  [data-palette] .as-bleed-hero {
+    margin-left: calc(-1rem - env(safe-area-inset-left));
+    margin-right: calc(-1rem - env(safe-area-inset-right));
+  }
+
+  [data-palette] .as-hero-content {
+    padding-left: calc(1.25rem + env(safe-area-inset-left));
+    padding-right: calc(1.25rem + env(safe-area-inset-right));
+  }
+
+  [data-palette] .as-hero-dots {
+    right: calc(1.25rem + env(safe-area-inset-right));
+  }
+
+  [data-palette] .as-title-backdrop,
+  [data-palette] .as-title-backdrop-compact {
+    margin-left: calc(-1 * env(safe-area-inset-left));
+    margin-right: calc(-1 * env(safe-area-inset-right));
+  }
+
+  [data-palette] .absolute-bottom-shift {
+    right: calc(1.5rem + env(safe-area-inset-right));
+  }
+}
+
 @media (min-width: 1024px) {
   [data-palette] .as-bleed-top {
     margin-top: -7rem;

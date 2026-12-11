@@ -443,13 +443,18 @@ const AmbientShell = ({ children }: LayoutProps) => {
         // While searching, a solid bar sits behind the pill: Safari blurs the
         // top edge of the page when nothing solid is there, which smeared the
         // top of the search pill
-        className={`fixed inset-x-0 top-0 z-30 px-3.5 lg:hidden ${
+        className={`fixed inset-x-0 top-0 z-30 lg:hidden ${
           showPhoneSearch ? 'bg-as-ground pb-2.5' : ''
         }`}
         // Clears the status bar when added to the home screen, where the
         // page runs underneath it. The extra room keeps the buttons below the
-        // soft band iOS draws under the status bar
-        style={{ paddingTop: 'calc(1.5625rem + env(safe-area-inset-top))' }}
+        // soft band iOS draws under the status bar. The side padding keeps
+        // them clear of a status bar that sits in a column down one side
+        style={{
+          paddingTop: 'calc(1.5625rem + env(safe-area-inset-top))',
+          paddingLeft: 'calc(0.875rem + env(safe-area-inset-left))',
+          paddingRight: 'calc(0.875rem + env(safe-area-inset-right))',
+        }}
       >
         {showPhoneSearch ? (
           <div className="flex items-center gap-2">
@@ -548,12 +553,17 @@ const AmbientShell = ({ children }: LayoutProps) => {
       </header>
 
       <nav
-        className="fixed inset-x-3 bottom-3.5 z-40 lg:hidden"
-        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+        className="pointer-events-none fixed bottom-3.5 z-40 lg:hidden"
+        style={{
+          marginBottom: 'env(safe-area-inset-bottom)',
+          left: 'calc(0.75rem + env(safe-area-inset-left))',
+          right: 'calc(0.75rem + env(safe-area-inset-right))',
+        }}
       >
-        {/* For You and every space; Requests and More sit in the top bar */}
+        {/* For You and every space; Requests and More sit in the top bar.
+            On a tablet-wide screen the bar keeps a phone's width, centred */}
         <div
-          className="grid h-16 items-center rounded-[32px] bg-as-surface shadow-[0_10px_30px_rgba(0,0,0,0.45)]"
+          className="pointer-events-auto mx-auto grid h-16 items-center rounded-[32px] bg-as-surface shadow-[0_10px_30px_rgba(0,0,0,0.45)] md:max-w-[480px]"
           style={{
             gridTemplateColumns: `repeat(${tabBarLinks.length}, minmax(0, 1fr))`,
           }}
