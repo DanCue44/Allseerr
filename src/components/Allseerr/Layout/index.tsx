@@ -58,6 +58,7 @@ const messages = defineMessages('components.Allseerr.Layout', {
   close: 'Close',
   back: 'Back',
   search: 'Search',
+  screenInfo: 'Screen: {info}',
 });
 
 // Translucent ground behind every floating pill
@@ -116,11 +117,16 @@ const AmbientShell = ({ children }: LayoutProps) => {
   // wide inset on the right that is clearly wider than the one on the left is
   // that column (a phone on its side has the same inset on both sides)
   const [hasSideColumn, setSideColumn] = useState(false);
+  // What this device reports about its screen, shown under the version so a
+  // layout problem on a device nobody else has can be read off the screen
+  const [screenInfo, setScreenInfo] = useState('');
 
   useEffect(() => {
     const probe = document.createElement('div');
     probe.style.cssText =
       'position:fixed;visibility:hidden;pointer-events:none;' +
+      'padding-top:env(safe-area-inset-top);' +
+      'padding-bottom:env(safe-area-inset-bottom);' +
       'padding-left:env(safe-area-inset-left);' +
       'padding-right:env(safe-area-inset-right)';
     document.body.appendChild(probe);
@@ -128,7 +134,21 @@ const AmbientShell = ({ children }: LayoutProps) => {
       const style = getComputedStyle(probe);
       const left = parseFloat(style.paddingLeft) || 0;
       const right = parseFloat(style.paddingRight) || 0;
-      setSideColumn(right >= 48 && right - left >= 32);
+      const top = parseFloat(style.paddingTop) || 0;
+      const bottom = parseFloat(style.paddingBottom) || 0;
+      const sideColumn = right >= 48 && right - left >= 32;
+      setSideColumn(sideColumn);
+      const standalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean })
+          .standalone === true;
+      setScreenInfo(
+        `${window.innerWidth}x${window.innerHeight} of ` +
+          `${window.screen.width}x${window.screen.height}, ` +
+          `insets ${top} ${right} ${bottom} ${left}, ` +
+          `${standalone ? 'app' : 'browser'}, ` +
+          `column ${sideColumn ? 'yes' : 'no'}`
+      );
     };
     measure();
     // A Home Screen app can report its safe areas a moment after it opens,
@@ -708,6 +728,13 @@ const AmbientShell = ({ children }: LayoutProps) => {
             {hasPermission(Permission.ADMIN) && (
               <div className="mt-3">
                 <VersionStatus onClick={() => setMoreOpen(false)} />
+                {screenInfo && (
+                  <p className="mt-2 select-text text-center text-xs text-gray-500">
+                    {intl.formatMessage(messages.screenInfo, {
+                      info: screenInfo,
+                    })}
+                  </p>
+                )}
               </div>
             )}
           </TransitionChild>

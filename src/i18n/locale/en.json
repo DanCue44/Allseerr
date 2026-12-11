@@ -292,6 +292,7 @@
   "components.Allseerr.Layout.back": "Back",
   "components.Allseerr.Layout.close": "Close",
   "components.Allseerr.Layout.more": "More",
+  "components.Allseerr.Layout.screenInfo": "Screen: {info}",
   "components.Allseerr.Layout.search": "Search",
   "components.Allseerr.ListPage.genre": "Genre",
   "components.Allseerr.ListPage.mediaType": "Media type",
