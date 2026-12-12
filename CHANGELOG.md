@@ -7,6 +7,7 @@ Notable Allseerr changes are listed here, newest first. Versions are the Seerr v
 ### Fixed
 
 - The Sign in with Allseerr steps for Audiobookshelf now say to match existing users by username instead of email. Matching by email turned away people with no email in Allseerr, and Audiobookshelf only shows "Unauthorized" for that (#19).
+- Signing out of Audiobookshelf after signing in with Allseerr no longer ends on a "post_logout_redirect_uri not registered" page. Audiobookshelf's login page is now an allowed return address, and the sign out goes through without a second question (#19).
 
 ## 3.5.2.26 - 2026-12-12
 

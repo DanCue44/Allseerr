@@ -8,6 +8,7 @@ import { User } from '@server/entity/User';
 import {
   OIDC_PATH,
   oidcMiddleware,
+  postLogoutRedirectUris,
   resetOidcProvider,
 } from '@server/lib/oidc/provider';
 import { Permission } from '@server/lib/permissions';
@@ -353,5 +354,77 @@ describe('sign in with Allseerr', () => {
       .post('/api/v1/settings/user-access/oidc/clients/allseerr-kavita/secret')
       .expect(200);
     assert.notEqual(rotated.body.clientSecret, clientSecret);
+  });
+
+  it('lets Audiobookshelf send people back to its login page after signing out', async () => {
+    const admin = await loginAs('admin@seerr.dev');
+    await admin
+      .post('/api/v1/settings/user-access/oidc/clients')
+      .send({
+        app: 'audiobookshelf',
+        redirectUris: [
+          'https://abs.example.com/auth/openid/callback',
+          'https://abs.example.com/auth/openid/mobile-redirect',
+        ],
+      })
+      .expect(201);
+
+    for (const uri of [
+      'https://abs.example.com/audiobookshelf/login',
+      'https://abs.example.com/login',
+    ]) {
+      const res = await request(server).get('/oidc/session/end').query({
+        client_id: 'allseerr-audiobookshelf',
+        post_logout_redirect_uri: uri,
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.match(res.text, /name="logout" value="yes"/);
+      assert.match(res.text, /document\.forms\[0\]\.submit\(\)/);
+    }
+
+    // Sending the form, as the page does by itself, returns to Audiobookshelf
+    const agent = request.agent(server);
+    const page = await agent.get('/oidc/session/end').query({
+      client_id: 'allseerr-audiobookshelf',
+      post_logout_redirect_uri: 'https://abs.example.com/audiobookshelf/login',
+    });
+    const action = page.text.match(/action="([^"]+)"/)?.[1] ?? '';
+    const xsrf = page.text.match(/name="xsrf" value="([^"]+)"/)?.[1] ?? '';
+    const done = await agent
+      .post(pathOf(action))
+      .type('form')
+      .send({ xsrf, logout: 'yes' });
+    assert.equal(done.status, 303, done.text);
+    assert.equal(
+      done.headers.location,
+      'https://abs.example.com/audiobookshelf/login'
+    );
+
+    const other = await request(server).get('/oidc/session/end').query({
+      client_id: 'allseerr-audiobookshelf',
+      post_logout_redirect_uri: 'https://elsewhere.example.com/login',
+    });
+    assert.equal(other.status, 400);
+  });
+
+  it('builds the sign out addresses from the Audiobookshelf sign in addresses', () => {
+    assert.deepEqual(
+      postLogoutRedirectUris('audiobookshelf', [
+        'https://abs.example.com/auth/openid/callback',
+        'https://abs.example.com/auth/openid/mobile-redirect',
+        'audiobookshelf://oauth',
+      ]),
+      [
+        'https://abs.example.com/login',
+        'https://abs.example.com/audiobookshelf/login',
+      ]
+    );
+    assert.deepEqual(
+      postLogoutRedirectUris('audiobookshelf', [
+        'https://example.com/audiobookshelf/auth/openid/callback',
+      ]),
+      ['https://example.com/audiobookshelf/login']
+    );
+    assert.deepEqual(postLogoutRedirectUris('kavita', [KAVITA_REDIRECT]), []);
   });
 });

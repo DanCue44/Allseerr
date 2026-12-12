@@ -57,10 +57,45 @@ export const getClientApp = (clientId: string): OidcApp | null => {
   return client && isOidcApp(client.app) ? client.app : null;
 };
 
+/**
+ * Where an app may send people after signing out. Audiobookshelf sends its
+ * login page under its base path, /audiobookshelf unless it was changed, so
+ * both forms are allowed for each address it signs in through.
+ */
+export const postLogoutRedirectUris = (
+  app: string,
+  redirectUris: string[]
+): string[] => {
+  if (app !== 'audiobookshelf') {
+    return [];
+  }
+
+  const uris = new Set<string>();
+
+  for (const uri of redirectUris) {
+    const at = uri.indexOf('/auth/openid/');
+    if (!/^https?:\/\//.test(uri) || at < 0) {
+      continue;
+    }
+
+    const prefix = uri.slice(0, at);
+    uris.add(`${prefix}/login`);
+    if (!prefix.endsWith('/audiobookshelf')) {
+      uris.add(`${prefix}/audiobookshelf/login`);
+    }
+  }
+
+  return [...uris];
+};
+
 const toClientMetadata = (client: OidcClientSettings): ClientMetadata => ({
   client_id: client.clientId,
   client_secret: client.clientSecret,
   redirect_uris: client.redirectUris,
+  post_logout_redirect_uris: postLogoutRedirectUris(
+    client.app,
+    client.redirectUris
+  ),
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
   // Kavita (ASP.NET) sends the secret in the body, Audiobookshelf and
@@ -268,7 +303,23 @@ const buildProvider = async (
       devInteractions: { enabled: false },
       revocation: { enabled: true },
       userinfo: { enabled: true },
-      rpInitiatedLogout: { enabled: true },
+      rpInitiatedLogout: {
+        enabled: true,
+        // The person already chose to sign out in the app, so the page signs
+        // them out of Allseerr's sign in too without asking again
+        logoutSource: async (ctx, form) => {
+          ctx.type = 'html';
+          ctx.body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signing out</title></head><body style="font-family:sans-serif;padding:2rem"><h1>Signing out</h1>${form.replace(
+            '</form>',
+            '<input type="hidden" name="logout" value="yes"/><button type="submit">Continue</button></form>'
+          )}<script>document.forms[0].submit()</script></body></html>`;
+        },
+        postLogoutSuccessSource: async (ctx) => {
+          ctx.type = 'html';
+          ctx.body =
+            '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Signed out</title></head><body style="font-family:sans-serif;padding:2rem"><h1>Signed out</h1><p>You can close this page.</p></body></html>';
+        },
+      },
     },
     pkce: {
       // Confidential apps may skip it, public ones such as the
