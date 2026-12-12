@@ -317,7 +317,7 @@
    tab bar becomes a rail down the left edge and the page sits beside it,
    leaving the full height for content. */
 @media (min-width: 900px) and (max-width: 1023px) and (orientation: landscape) {
-  [data-palette].as-shell:not([data-side-column]) .as-tabbar {
+  [data-palette].as-shell:not([data-side-rail]) .as-tabbar {
     top: 0;
     bottom: 0;
     left: 0 !important;
@@ -336,7 +336,7 @@
       rgb(var(--as-ground) / 0)
     );
   }
-  [data-palette].as-shell:not([data-side-column]) .as-tabbar-pill {
+  [data-palette].as-shell:not([data-side-rail]) .as-tabbar-pill {
     width: 100%;
     max-width: none;
     height: auto;
@@ -346,41 +346,40 @@
     background-color: transparent;
     box-shadow: none;
   }
-  [data-palette].as-shell:not([data-side-column]) .as-rail-offset {
+  [data-palette].as-shell:not([data-side-rail]) .as-rail-offset {
     padding-left: 96px;
   }
-  [data-palette].as-shell:not([data-side-column]) .as-rail-main {
+  [data-palette].as-shell:not([data-side-rail]) .as-rail-main {
     padding-bottom: 2.5rem;
   }
-  [data-palette].as-shell:not([data-side-column]) .as-phone-header {
+  [data-palette].as-shell:not([data-side-rail]) .as-phone-header {
     padding-left: calc(96px + 0.875rem + env(safe-area-inset-left)) !important;
   }
   /* Artwork runs out behind the rail; its text stays beside it */
-  [data-palette].as-shell:not([data-side-column]) .as-bleed-hero {
+  [data-palette].as-shell:not([data-side-rail]) .as-bleed-hero {
     margin-left: calc(-1rem - 96px - env(safe-area-inset-left));
   }
-  [data-palette].as-shell:not([data-side-column]) .as-hero-content {
+  [data-palette].as-shell:not([data-side-rail]) .as-hero-content {
     padding-left: calc(1.25rem + 96px + env(safe-area-inset-left));
   }
-  [data-palette].as-shell:not([data-side-column]) .as-title-backdrop,
-  [data-palette].as-shell:not([data-side-column]) .as-title-backdrop-compact {
+  [data-palette].as-shell:not([data-side-rail]) .as-title-backdrop,
+  [data-palette].as-shell:not([data-side-rail]) .as-title-backdrop-compact {
     margin-left: calc(-96px - env(safe-area-inset-left));
   }
 }
 
-/* A folding phone, where the status bar is a column down the right side: the
-   tabs go in that column under the clock, closed or open, so nothing floats
-   over the page. The column keeps the artwork behind it. */
+/* A folding phone held open, where iOS keeps a status bar column down the
+   right side for itself: the tabs stack on the right edge of the page, beside
+   that column, so the two read as one side menu and the page keeps its full
+   height. Artwork runs behind the rail. */
 @media (max-width: 1023px) {
-  [data-palette].as-shell[data-side-column] .as-tabbar {
+  [data-palette].as-shell[data-side-rail] .as-tabbar {
     top: 0;
     bottom: 0 !important;
     left: auto !important;
     right: 0 !important;
-    width: env(safe-area-inset-right);
+    width: 84px;
     margin-bottom: 0 !important;
-    /* Clear of the clock and status icons at the top of the column */
-    padding-top: 165px;
     padding-bottom: env(safe-area-inset-bottom);
     display: flex;
     align-items: center;
@@ -391,7 +390,7 @@
       rgb(var(--as-ground) / 0)
     );
   }
-  [data-palette].as-shell[data-side-column] .as-tabbar-pill {
+  [data-palette].as-shell[data-side-rail] .as-tabbar-pill {
     width: 100%;
     max-width: none;
     height: auto;
@@ -401,7 +400,27 @@
     background-color: transparent;
     box-shadow: none;
   }
-  [data-palette].as-shell[data-side-column] .as-rail-main {
+  [data-palette].as-shell[data-side-rail] .as-rail-offset {
+    padding-right: 84px;
+  }
+  [data-palette].as-shell[data-side-rail] .as-rail-main {
     padding-bottom: 2.5rem;
+  }
+  [data-palette].as-shell[data-side-rail] .as-bleed-hero {
+    margin-right: calc(-1rem - 84px);
+  }
+  [data-palette].as-shell[data-side-rail] .as-hero-content {
+    padding-right: calc(1.25rem + 84px);
+  }
+  [data-palette].as-shell[data-side-rail] .as-hero-dots {
+    right: calc(1.25rem + 84px);
+  }
+  [data-palette].as-shell[data-side-rail] .as-title-backdrop,
+  [data-palette].as-shell[data-side-rail] .as-title-backdrop-compact {
+    margin-right: -84px;
+  }
+  [data-palette].as-shell[data-side-rail] .absolute-bottom-shift {
+    right: calc(1.5rem + 84px);
+    bottom: 2rem;
   }
 }

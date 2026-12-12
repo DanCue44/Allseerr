@@ -112,11 +112,13 @@ const AmbientShell = ({ children }: LayoutProps) => {
   const { setLocale } = useLocale();
   const [isMoreOpen, setMoreOpen] = useState(false);
   const [isSearchOpen, setSearchOpen] = useState(false);
-  // A folding phone keeps its status bar in a column down the right side of
-  // the screen. Styles cannot ask how wide a safe area is, so measure it: a
-  // wide inset on the right that is clearly wider than the one on the left is
-  // that column (a phone on its side has the same inset on both sides)
-  const [hasSideColumn, setSideColumn] = useState(false);
+  // A folding phone keeps its status bar in a column down one side of the
+  // screen, and iOS keeps that column for itself: a Home Screen app's page is
+  // narrower than the screen by the column's width and has no safe area on
+  // that side. When the phone is open the page is wide enough to stack the tabs
+  // on its right edge, beside that column, so they read as one side menu.
+  // Closed, the page is too narrow to give up a rail and keeps the tab bar
+  const [hasSideRail, setSideRail] = useState(false);
   // What this device reports about its screen, shown under the version so a
   // layout problem on a device nobody else has can be read off the screen
   const [screenInfo, setScreenInfo] = useState('');
@@ -136,18 +138,30 @@ const AmbientShell = ({ children }: LayoutProps) => {
       const right = parseFloat(style.paddingRight) || 0;
       const top = parseFloat(style.paddingTop) || 0;
       const bottom = parseFloat(style.paddingBottom) || 0;
-      const sideColumn = right >= 48 && right - left >= 32;
-      setSideColumn(sideColumn);
       const standalone =
         window.matchMedia('(display-mode: standalone)').matches ||
         (window.navigator as Navigator & { standalone?: boolean })
           .standalone === true;
+      const width = document.documentElement.clientWidth || window.innerWidth;
+      const height =
+        document.documentElement.clientHeight || window.innerHeight;
+      const screenShort = Math.min(window.screen.width, window.screen.height);
+      const screenLong = Math.max(window.screen.width, window.screen.height);
+      // Closed, the page is narrower than the screen by the column's width.
+      // Open, iOS still reports the small outer screen, so a Home Screen app
+      // whose page is wider than any side of its screen is the open inner one
+      const missing = (width > height ? screenLong : screenShort) - width;
+      const closedColumn = missing >= 48 && missing <= 120;
+      const openInner = width > screenLong + 48;
+      const systemColumn = standalone && (closedColumn || openInner);
+      const sideRail = standalone && openInner && width >= 700;
+      setSideRail(sideRail);
       setScreenInfo(
-        `${window.innerWidth}x${window.innerHeight} of ` +
+        `${width}x${height} of ` +
           `${window.screen.width}x${window.screen.height}, ` +
           `insets ${top} ${right} ${bottom} ${left}, ` +
           `${standalone ? 'app' : 'browser'}, ` +
-          `column ${sideColumn ? 'yes' : 'no'}`
+          `column ${systemColumn ? 'yes' : 'no'}, rail ${sideRail ? 'yes' : 'no'}`
       );
     };
     measure();
@@ -160,8 +174,15 @@ const AmbientShell = ({ children }: LayoutProps) => {
     window.addEventListener('orientationchange', measure);
     window.addEventListener('pageshow', measure);
     document.addEventListener('visibilitychange', measure);
+    // Unfolding can change the page's width without a resize event
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(measure);
+    observer?.observe(document.documentElement);
 
     return () => {
+      observer?.disconnect();
       timers.forEach((timer) => window.clearTimeout(timer));
       window.removeEventListener('resize', measure);
       window.removeEventListener('orientationchange', measure);
@@ -319,7 +340,7 @@ const AmbientShell = ({ children }: LayoutProps) => {
     <div
       className="as-shell min-h-full bg-as-ground font-body text-as-ink"
       data-palette={AMBIENT_PALETTE}
-      data-side-column={hasSideColumn ? '' : undefined}
+      data-side-rail={hasSideRail ? '' : undefined}
     >
       <div className="pwa-only fixed inset-0 z-20 h-1 w-full border-as-line md:border-t" />
       {/* Starts under the status bar, so its top edge is not a line across

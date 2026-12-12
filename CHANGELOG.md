@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.25 - 2026-12-11
+
+### Changed
+
+- On a folding phone opened from the Home Screen, the tabs are a rail down the right edge of the page while the phone is open, beside the status bar column. With the phone closed they stay in the bar at the bottom. iOS keeps the status bar column for itself, so the tabs cannot sit inside it as 3.5.2.22 intended.
+
 ## 3.5.2.24 - 2026-12-11
 
 ### Added
