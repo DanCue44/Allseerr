@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## Unreleased
+
+### Fixed
+
+- The Sign in with Allseerr steps for Audiobookshelf now say to match existing users by username instead of email. Matching by email turned away people with no email in Allseerr, and Audiobookshelf only shows "Unauthorized" for that (#19).
+
 ## 3.5.2.26 - 2026-12-12
 
 ### Added
