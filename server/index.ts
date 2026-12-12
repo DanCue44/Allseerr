@@ -25,6 +25,7 @@ import WebhookAgent, {
 import WebPushAgent from '@server/lib/notifications/agents/webpush';
 import { OIDC_PATH, oidcMiddleware } from '@server/lib/oidc/provider';
 import checkOverseerrMerge from '@server/lib/overseerrMerge';
+import { loadPrivateBooks } from '@server/lib/privateBooks/store';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import clearCookies from '@server/middleware/clearcookies';
@@ -162,6 +163,9 @@ app
 
     const userRepository = getRepository(User);
     const totalUsers = await userRepository.count();
+    // Who may see which private book, before the first request is answered
+    await loadPrivateBooks();
+
     if (totalUsers > 0) {
       startJobs();
 

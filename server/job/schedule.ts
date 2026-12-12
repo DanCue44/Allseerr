@@ -11,6 +11,7 @@ import {
   runDirectoryJob,
 } from '@server/lib/nobookendsDirectory';
 import { cleanUpOidcPayloads } from '@server/lib/oidc/adapter';
+import { runPrivateBooksSync } from '@server/lib/privateBooks/service';
 import refreshToken from '@server/lib/refreshToken';
 import requestNotFoundJob from '@server/lib/requestNotFound';
 import {
@@ -578,6 +579,27 @@ export const startJobs = (): void => {
     }),
     running: () => isDirectoryJobRunning(),
     inUse: () => !!getSettings().userAccess.nobookendsDirectory,
+  });
+
+  // Hides private books in Audiobookshelf from everyone who has not opened
+  // them, and opens them for people whose request was approved
+  scheduledJobs.push({
+    id: 'private-books-sync',
+    name: 'Private Books Sync',
+    type: 'process',
+    interval: 'minutes',
+    cronSchedule: jobs['private-books-sync'].schedule,
+    job: schedule.scheduleJob(jobs['private-books-sync'].schedule, () => {
+      logger.debug('Starting scheduled job: Private Books Sync', {
+        label: 'Jobs',
+      });
+      runPrivateBooksSync().catch((e) => {
+        logger.error('Failed to sync private books', {
+          label: 'Jobs',
+          errorMessage: e.message,
+        });
+      });
+    }),
   });
 
   // Marks approved requests that found nothing for a while as not found,

@@ -20,6 +20,7 @@ import { Watchlist } from '@server/entity/Watchlist';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
 import downloadTracker from '@server/lib/downloadtracker';
 import { Permission } from '@server/lib/permissions';
+import { mediaJsonForViewer } from '@server/lib/privateBooks/state';
 import { getDefaultChaptarr, getSettings } from '@server/lib/settings';
 import type { UserWatchedState } from '@server/lib/watchedState';
 import logger from '@server/logger';
@@ -335,6 +336,15 @@ class Media {
   @Index()
   public absAudiobookItemId?: string | null;
 
+  // A private book is seen only by the people who opened it, see
+  // server/lib/privateBooks
+  @Column({ type: 'boolean', default: false })
+  public isPrivate: boolean;
+
+  // Why it is private: a subject rule, an admin or the requester
+  @Column({ nullable: true, type: 'varchar' })
+  public privateSource?: string | null;
+
   @Column({ nullable: true, type: 'varchar' })
   public externalServiceSlug4k?: string | null;
 
@@ -371,6 +381,18 @@ class Media {
 
   constructor(init?: Partial<Media>) {
     Object.assign(this, init);
+  }
+
+  /**
+   * A private book is written out as a book the server never had for
+   * anyone who may not see it (server/lib/privateBooks)
+   */
+  public toJSON(): Record<string, unknown> {
+    const plain = { ...this } as Record<string, unknown> & Partial<Media>;
+
+    return this.isPrivate
+      ? (mediaJsonForViewer(plain) as Record<string, unknown>)
+      : plain;
   }
 
   public resetServiceData(is4k?: boolean): void {
@@ -672,7 +694,7 @@ class Media {
         { type: 'or' }
       ) ?? false;
 
-    return {
+    const filtered = {
       ...this,
       requests: (this.requests ?? []).map((request) => ({
         ...request,
@@ -691,6 +713,13 @@ class Media {
           )
         : [],
     } as Media;
+
+    // A plain copy has no toJSON, so a private book is masked here too
+    return this.isPrivate
+      ? (mediaJsonForViewer(
+          filtered as unknown as Record<string, unknown>
+        ) as unknown as Media)
+      : filtered;
   }
 }
 

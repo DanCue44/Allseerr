@@ -5,6 +5,7 @@ import type {
   Permission,
   PermissionCheckOptions,
 } from '@server/lib/permissions';
+import { runAsPrivateViewer } from '@server/lib/privateBooks/state';
 import { getSettings } from '@server/lib/settings';
 import { hashUserApiKey, isUserApiKey } from '@server/lib/userApiKey';
 
@@ -52,7 +53,8 @@ export const checkUser: Middleware = async (req, _res, next) => {
     ? user.settings.locale
     : settings.main.locale;
 
-  next();
+  // Private books are hidden from this person while the response is written
+  runAsPrivateViewer(user?.id, next);
 };
 
 export const isAuthenticated = (

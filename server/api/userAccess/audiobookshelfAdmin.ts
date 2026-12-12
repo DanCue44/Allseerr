@@ -31,6 +31,9 @@ interface AbsUser {
     download?: boolean;
     accessAllLibraries?: boolean;
     librariesAccessible?: string[];
+    accessAllTags?: boolean;
+    selectedTagsNotAccessible?: boolean;
+    itemTagsSelected?: string[];
   };
   librariesAccessible?: string[];
 }
@@ -46,12 +49,24 @@ export const absPermissions = (access: AppAccess) => ({
   upload: false,
   createEreader: false,
   accessAllLibraries: access.libraryIds === null,
-  accessAllTags: true,
+  // Private books the person may not see are hidden by their tags
+  accessAllTags: !access.hiddenTags?.length,
   accessExplicitContent: allowsExplicitContent(access.ageLimit),
-  selectedTagsNotAccessible: false,
+  selectedTagsNotAccessible: !!access.hiddenTags?.length,
   librariesAccessible: access.libraryIds ?? [],
-  itemTagsSelected: [],
+  itemTagsSelected: access.hiddenTags ?? [],
 });
+
+export interface AbsAccountTags {
+  id: string;
+  username: string;
+  type?: string;
+  permissions: {
+    accessAllTags?: boolean;
+    selectedTagsNotAccessible?: boolean;
+    itemTagsSelected?: string[];
+  };
+}
 
 // API keys made by an admin for another account came with 2.26
 export const ABS_API_KEYS_VERSION = '2.26.0';
@@ -252,6 +267,64 @@ export class AudiobookshelfAdminAPI implements UserAccessAppClient {
       this.axios.patch(`/api/users/${encodeURIComponent(account.id)}`, {
         isActive: access.enabled,
         permissions: absPermissions(access),
+      })
+    );
+  }
+
+  /** Every account with the tags it may or may not see */
+  public async listTagPermissions(): Promise<AbsAccountTags[]> {
+    return (await this.getUsers()).map((user) => ({
+      id: user.id,
+      username: user.username,
+      type: user.type,
+      permissions: {
+        accessAllTags: user.permissions?.accessAllTags,
+        selectedTagsNotAccessible: user.permissions?.selectedTagsNotAccessible,
+        itemTagsSelected: user.permissions?.itemTagsSelected ?? [],
+      },
+    }));
+  }
+
+  /**
+   * Changes only which tags an account may see. Audiobookshelf reads the
+   * tag list only next to other permissions, so both are sent together.
+   */
+  public async setTagPermissions(
+    accountId: string,
+    tags: AbsAccountTags['permissions']
+  ): Promise<void> {
+    await this.call(() =>
+      this.axios.patch(`/api/users/${encodeURIComponent(accountId)}`, {
+        permissions: {
+          accessAllTags: tags.accessAllTags,
+          selectedTagsNotAccessible: tags.selectedTagsNotAccessible,
+        },
+        itemTagsSelected: tags.itemTagsSelected ?? [],
+      })
+    );
+  }
+
+  /** The tags of a library item, or null when it is gone */
+  public async getItemTags(itemId: string): Promise<string[] | null> {
+    try {
+      const { data } = await this.axios.get<{ media?: { tags?: string[] } }>(
+        `/api/items/${encodeURIComponent(itemId)}`
+      );
+
+      return data.media?.tags ?? [];
+    } catch (e) {
+      if (isAxiosError(e) && e.response?.status === 404) {
+        return null;
+      }
+
+      throw new UserAccessAppError(describeAppError('Audiobookshelf', e));
+    }
+  }
+
+  public async setItemTags(itemId: string, tags: string[]): Promise<void> {
+    await this.call(() =>
+      this.axios.patch(`/api/items/${encodeURIComponent(itemId)}/media`, {
+        tags,
       })
     );
   }

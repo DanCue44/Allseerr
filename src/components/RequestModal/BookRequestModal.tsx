@@ -68,6 +68,9 @@ const messages = defineMessages('components.RequestModal.BookRequestModal', {
   versionpreferredabridgedtip:
     'Takes the unabridged reading when no abridged release is found.',
   versiononlyabridgedtip: 'Never takes the unabridged reading.',
+  keepprivate: 'Keep this request private',
+  keepprivatetip:
+    'Only you, and anyone who requests this book later, will see it on the server.',
 });
 
 interface BookRequestModalProps {
@@ -147,6 +150,12 @@ const BookRequestModal = ({
     'unabridged'
   );
   const [readingOnly, setReadingOnly] = useState(false);
+  // A book the server does not have yet may be kept to its requesters
+  const [keepPrivate, setKeepPrivate] = useState(false);
+  const canKeepPrivate =
+    (settings.currentSettings.privateBookRequests ||
+      hasPermission(Permission.MANAGE_REQUESTS)) &&
+    !editRequest;
   const audiobookVersion: AudiobookVersion =
     reading === 'both'
       ? 'both'
@@ -211,6 +220,7 @@ const BookRequestModal = ({
           isAudiobook,
           ...(canChooseLanguage ? { language } : {}),
           ...(isAudiobook && canChooseVersion ? { audiobookVersion } : {}),
+          ...(canKeepPrivate && keepPrivate ? { isPrivate: true } : {}),
         });
         responses.push(response.data);
       }
@@ -577,6 +587,32 @@ const BookRequestModal = ({
           )}
         </div>
       )}
+      {canKeepPrivate &&
+        !data?.mediaInfo?.isPrivate &&
+        canRequestEbook &&
+        canRequestAudiobook && (
+          <div
+            className="mt-4 flex items-start gap-3"
+            data-testid="keep-private"
+          >
+            <input
+              id="keep-private"
+              type="checkbox"
+              className="mt-0.5 cursor-pointer"
+              checked={keepPrivate}
+              disabled={isUpdating}
+              onChange={() => setKeepPrivate(!keepPrivate)}
+            />
+            <label htmlFor="keep-private" className="cursor-pointer">
+              <span className="block text-sm font-medium text-gray-300">
+                {intl.formatMessage(messages.keepprivate)}
+              </span>
+              <span className="block text-sm text-gray-400">
+                {intl.formatMessage(messages.keepprivatetip)}
+              </span>
+            </label>
+          </div>
+        )}
       {canChooseLanguage && (
         <BookLanguageSelect
           value={language}

@@ -20,6 +20,8 @@ import {
   normalizeBlockedGenres,
 } from '@server/lib/genreBlock';
 import { Permission } from '@server/lib/permissions';
+import type { PrivateBooksSettings } from '@server/lib/privateBooks/rules';
+import { normalizePrivateBooksSettings } from '@server/lib/privateBooks/rules';
 import { runMigrations } from '@server/lib/settings/migrator';
 import type { AvailableLocale } from '@server/types/languages';
 import { DEFAULT_ACCENT_COLOR } from '@server/utils/accentColor';
@@ -506,6 +508,8 @@ export interface MainSettings {
   currentSeasonRolloverDelayDays: number;
   // Approved requests that found nothing for a while are marked not found
   requestNotFound?: RequestNotFoundSettings;
+  // Books only the people who request them can see
+  privateBooks?: PrivateBooksSettings;
   enableSpecialEpisodes: boolean;
   locale: string;
   youtubeUrl: string;
@@ -654,6 +658,8 @@ interface FullPublicSettings extends PublicSettings {
   bookLanguage: BookLanguage;
   // Talearr only, the Audiobook Versions setting in effect
   audiobookVersions?: AudiobookVersionsMode;
+  // Requesters may keep a book request private
+  privateBookRequests: boolean;
   enableSpecialEpisodes: boolean;
   cacheImages: boolean;
   vapidPublic: string;
@@ -849,7 +855,8 @@ export type JobId =
   | 'followed-releases'
   | 'user-access-sync'
   | 'nobookends-directory'
-  | 'request-not-found';
+  | 'request-not-found'
+  | 'private-books-sync';
 
 export interface AllSettings {
   clientId: string;
@@ -1200,6 +1207,9 @@ class Settings {
         'request-not-found': {
           schedule: '0 20 7 * * *',
         },
+        'private-books-sync': {
+          schedule: '0 */10 * * * *',
+        },
       },
       newsletter: {},
       network: {
@@ -1490,6 +1500,9 @@ class Settings {
         this.bookService,
         this.data.main.audiobookVersions
       ),
+      privateBookRequests: normalizePrivateBooksSettings(
+        this.data.main.privateBooks
+      ).requesterChoice,
       enableSpecialEpisodes: this.data.main.enableSpecialEpisodes,
       cacheImages: this.data.main.cacheImages,
       vapidPublic: this.vapidPublic,

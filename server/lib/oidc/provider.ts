@@ -11,6 +11,7 @@ import {
 } from '@server/lib/oidc/claims';
 import { getOidcJwks } from '@server/lib/oidc/keys';
 import { Permission } from '@server/lib/permissions';
+import { hiddenPrivateTags } from '@server/lib/privateBooks/state';
 import type { OidcClientSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import {
@@ -232,6 +233,7 @@ const findAccount = async (
         libraryNames: await libraryNamesFor(app),
         ageLimit: limit.ageLimit,
         includeUnrated: limit.includeUnrated,
+        hiddenTags: hiddenPrivateTags(user.id),
       }) as AccountClaims;
     },
   };

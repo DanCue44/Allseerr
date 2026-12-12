@@ -56,6 +56,8 @@ export interface OidcClaimsInput {
   libraryNames?: Record<string, string>;
   ageLimit: AgeLimit | null;
   includeUnrated: boolean;
+  // Audiobookshelf tags of the private books the person may not see
+  hiddenTags?: string[];
 }
 
 const hasAccess = (input: OidcClaimsInput): boolean =>
@@ -104,11 +106,11 @@ export const absPermissionsClaim = (input: OidcClaimsInput) => ({
   canAccessExplicitContent: allowsExplicitContent(input.ageLimit),
   canAccessAllLibraries:
     input.access?.libraryIds === null || input.access?.libraryIds === undefined,
-  canAccessAllTags: true,
+  canAccessAllTags: !input.hiddenTags?.length,
   canCreateEReader: false,
-  tagsAreDenylist: false,
+  tagsAreDenylist: !!input.hiddenTags?.length,
   allowedLibraries: input.access?.libraryIds ?? [],
-  allowedTags: [],
+  allowedTags: input.hiddenTags ?? [],
 });
 
 export const hasRealEmail = (email: string): boolean =>

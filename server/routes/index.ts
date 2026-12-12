@@ -19,6 +19,7 @@ import { mapNetwork } from '@server/models/Tv';
 import { mapWatchProviderDetails } from '@server/models/common';
 import brandingRoutes from '@server/routes/branding';
 import overrideRuleRoutes from '@server/routes/overrideRule';
+import privateBooksRoutes from '@server/routes/privateBooks';
 import settingsRoutes from '@server/routes/settings';
 import watchlistRoutes from '@server/routes/watchlist';
 import {
@@ -157,6 +158,7 @@ router.use('/search', isAuthenticated(), searchRoutes);
 router.use('/discover', isAuthenticated(), discoverRoutes);
 router.use('/request', isAuthenticated(), requestRoutes);
 router.use('/removal', isAuthenticated(), removalRoutes);
+router.use('/private-books', isAuthenticated(), privateBooksRoutes);
 router.use(
   '/rollover',
   isAuthenticated(Permission.MANAGE_REQUESTS),

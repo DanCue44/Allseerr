@@ -357,9 +357,11 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
     const followType = getFollowType(media.mediaType);
 
     try {
+      // Followers are never told about a private book
       if (
         available &&
         followType &&
+        !media.isPrivate &&
         (await hasFollowers(followType, manager))
       ) {
         void notifyFollowers(media, available);

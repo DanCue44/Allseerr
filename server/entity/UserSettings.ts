@@ -100,6 +100,11 @@ export class UserSettings {
   @Column({ nullable: true })
   public hideWatched?: boolean;
 
+  // Sees every private book, in Allseerr and in Audiobookshelf. Unset means
+  // yes for the owner account and no for everyone else.
+  @Column({ type: 'boolean', nullable: true })
+  public seePrivateBooks?: boolean | null;
+
   @Column({
     type: 'text',
     nullable: true,

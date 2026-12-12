@@ -30,6 +30,7 @@ import type {
 import notificationManager, { Notification } from '@server/lib/notifications';
 import { hasRealEmail } from '@server/lib/oidc/claims';
 import { Permission } from '@server/lib/permissions';
+import { hiddenPrivateTags } from '@server/lib/privateBooks/state';
 import type { UserAccessAppConnection } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import type { AgeLimit } from '@server/lib/userAccess/ageLimits';
@@ -334,7 +335,12 @@ export const syncAppAccount = async (
   }
 
   const limit = await getAgeLimit(user);
-  const access = accessFor(account, limit);
+  const access: AppAccess = {
+    ...accessFor(account, limit),
+    ...(account.app === 'audiobookshelf'
+      ? { hiddenTags: hiddenPrivateTags(user.id) }
+      : {}),
+  };
   const repository = getRepository(UserAppAccount);
 
   try {

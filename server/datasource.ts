@@ -16,6 +16,7 @@ import MetadataComic from '@server/entity/MetadataComic';
 import { NoBookEndsDevice } from '@server/entity/NoBookEndsDevice';
 import { OidcPayload } from '@server/entity/OidcPayload';
 import OverrideRule from '@server/entity/OverrideRule';
+import PrivateBookAccess from '@server/entity/PrivateBookAccess';
 import RemovalRequest from '@server/entity/RemovalRequest';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
@@ -60,6 +61,7 @@ const entities = [
   NoBookEndsDevice,
   OidcPayload,
   OverrideRule,
+  PrivateBookAccess,
   RemovalRequest,
   Season,
   SeasonRequest,

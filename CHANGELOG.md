@@ -2,6 +2,15 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.26 - 2026-12-12
+
+### Added
+
+- Private books. A private book is seen only by the people who requested it; to everyone else it looks like a book the server does not have, in Allseerr and in Audiobookshelf (and so in NoBookEnds and other Audiobookshelf apps). When someone else requests it, the request opens the book for them instead of downloading it again, and they are told it is available as usual.
+- A book becomes private through subject rules (Settings > Private Books), an admin's Make Private button on the book page, or a "Keep this request private" box when requesting a book the server does not have yet.
+- Settings > Private Books lists the private books and who can see them, sets which admins and request managers see every private book (the owner account does by default), and lists a person's requests so earlier books can be made private.
+- Private books are never announced in shared notification channels or to followers; only their requester hears they are available.
+
 ## 3.5.2.25 - 2026-12-11
 
 ### Changed

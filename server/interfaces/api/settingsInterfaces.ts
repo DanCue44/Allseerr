@@ -81,6 +81,7 @@ export interface PublicSettingsResponse {
   bookLanguage: BookLanguage;
   // Talearr only, the Audiobook Versions setting in effect
   audiobookVersions?: AudiobookVersionsMode;
+  privateBookRequests: boolean;
   enableSpecialEpisodes: boolean;
   cacheImages: boolean;
   vapidPublic: string;

@@ -55,6 +55,7 @@ import { addBookToLazyLibrarian } from '@server/lib/lazyLibrarianRequests';
 import { getMusicNotificationDetails } from '@server/lib/musicNotifications';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import type { NotificationPayload } from '@server/lib/notifications/agents/agent';
+import { openPrivateBookForRequest } from '@server/lib/privateBooks/service';
 import { notifyInterestedUsers } from '@server/lib/requestInterest';
 import { getDefaultChaptarr, getSettings } from '@server/lib/settings';
 import {
@@ -414,7 +415,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       const availablePayload: NotificationPayload = {
         event: `${getBookFormatName(entity.isAudiobook)} Request Now Available`,
         notifyAdmin: false,
-        notifySystem: true,
+        // A private book is never announced in shared channels
+        notifySystem: !latestMedia.isPrivate,
         notifyUser: entity.requestedBy,
         subject: book.subject,
         message: book.message,
@@ -430,6 +432,12 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         Notification.MEDIA_AVAILABLE,
         availablePayload
       );
+
+      // Only the requester hears about a private book
+      if (latestMedia.isPrivate) {
+        return;
+      }
+
       await notifyInterestedUsers(
         entity,
         availablePayload.media as Media,
@@ -2484,18 +2492,27 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     }
 
     try {
-      await this.sendToRadarr(event.entity as MediaRequest, event.manager);
-      await this.sendToSonarr(event.entity as MediaRequest, event.manager);
-      await this.sendToLidarr(event.entity as MediaRequest, event.manager);
-      await this.sendToLazyLibrarian(
+      // A private book that is on the server already only opens for
+      // the requester, nothing is downloaded
+      const opensPrivateBook = await openPrivateBookForRequest(
         event.entity as MediaRequest,
         event.manager
       );
-      await this.sendToChaptarr(event.entity as MediaRequest, event.manager);
-      await this.sendToTalearrComics(
-        event.entity as MediaRequest,
-        event.manager
-      );
+
+      if (!opensPrivateBook) {
+        await this.sendToRadarr(event.entity as MediaRequest, event.manager);
+        await this.sendToSonarr(event.entity as MediaRequest, event.manager);
+        await this.sendToLidarr(event.entity as MediaRequest, event.manager);
+        await this.sendToLazyLibrarian(
+          event.entity as MediaRequest,
+          event.manager
+        );
+        await this.sendToChaptarr(event.entity as MediaRequest, event.manager);
+        await this.sendToTalearrComics(
+          event.entity as MediaRequest,
+          event.manager
+        );
+      }
     } catch (e) {
       logger.error('Error while sending to *arr in afterUpdate subscriber', {
         label: 'Media Request',
@@ -2544,18 +2561,27 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     }
 
     try {
-      await this.sendToRadarr(event.entity as MediaRequest, event.manager);
-      await this.sendToSonarr(event.entity as MediaRequest, event.manager);
-      await this.sendToLidarr(event.entity as MediaRequest, event.manager);
-      await this.sendToLazyLibrarian(
+      // A private book that is on the server already only opens for
+      // the requester, nothing is downloaded
+      const opensPrivateBook = await openPrivateBookForRequest(
         event.entity as MediaRequest,
         event.manager
       );
-      await this.sendToChaptarr(event.entity as MediaRequest, event.manager);
-      await this.sendToTalearrComics(
-        event.entity as MediaRequest,
-        event.manager
-      );
+
+      if (!opensPrivateBook) {
+        await this.sendToRadarr(event.entity as MediaRequest, event.manager);
+        await this.sendToSonarr(event.entity as MediaRequest, event.manager);
+        await this.sendToLidarr(event.entity as MediaRequest, event.manager);
+        await this.sendToLazyLibrarian(
+          event.entity as MediaRequest,
+          event.manager
+        );
+        await this.sendToChaptarr(event.entity as MediaRequest, event.manager);
+        await this.sendToTalearrComics(
+          event.entity as MediaRequest,
+          event.manager
+        );
+      }
     } catch (e) {
       logger.error('Error while sending to *arr in afterInsert subscriber', {
         label: 'Media Request',

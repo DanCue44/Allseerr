@@ -293,6 +293,7 @@ CoreApp.getInitialProps = async (initialProps) => {
     hideUnrequestable: false,
     selfRemoval: false,
     requestNotFoundEnabled: false,
+    privateBookRequests: true,
     defaultBookFormat: 'both',
     bookLanguage: 'en',
     enableSpecialEpisodes: false,

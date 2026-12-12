@@ -51,6 +51,8 @@ export type MediaRequestBody = {
   // Audiobooks on Talearr only, with Audiobook Versions at `requester`:
   // the unabridged reading, the abridged one or both
   audiobookVersion?: AudiobookVersion | null;
+  // Books only: keep the book private to the people who request it
+  isPrivate?: boolean;
   // Comics only: files a series as manga or as a comic, for a series only
   // Hardcover knows, whose kind the lookup could not tell
   comicKind?: ComicKind;

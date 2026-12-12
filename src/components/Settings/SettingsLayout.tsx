@@ -12,6 +12,7 @@ const messages = defineMessages('components.Settings', {
   menuGeneralSettings: 'General',
   menuUsers: 'Users',
   menuUserAccess: 'User Access',
+  menuPrivateBooks: 'Private Books',
   menuPlexSettings: 'Plex',
   menuJellyfinSettings: '{mediaServerName}',
   menuServices: 'Services',
@@ -57,6 +58,11 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuUserAccess),
       route: '/settings/user-access',
       regex: /^\/settings\/user-access/,
+    },
+    {
+      text: intl.formatMessage(messages.menuPrivateBooks),
+      route: '/settings/private-books',
+      regex: /^\/settings\/private-books/,
     },
     {
       text: intl.formatMessage(messages.menuServices),

@@ -33,6 +33,8 @@ export interface AppAccess {
   canDownload?: boolean | null;
   ageLimit: AgeLimit | null;
   includeUnrated: boolean;
+  // Audiobookshelf only: tags of the private books the person may not see
+  hiddenTags?: string[];
 }
 
 /**

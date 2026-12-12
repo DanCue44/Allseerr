@@ -87,6 +87,12 @@ import overrideRules, {
   matchesAutoApproveRule,
 } from '@server/lib/overrideRules';
 import { Permission } from '@server/lib/permissions';
+import {
+  getPrivateBooksSettings,
+  hasPrivateSubjectRules,
+  privateSourceForRequest,
+} from '@server/lib/privateBooks/service';
+import { loadPrivateBooks } from '@server/lib/privateBooks/store';
 import { getAvailableSeasonNumbers } from '@server/lib/seasonRollover';
 import {
   getServiceBook,
@@ -1189,7 +1195,8 @@ export class MediaRequest {
     const mediaId = String(requestBody.mediaId);
     const needsLookup =
       !options.skipMetadataLookup ||
-      MediaRequest.hasBlockedGenres('book', user, requestUser, options);
+      MediaRequest.hasBlockedGenres('book', user, requestUser, options) ||
+      hasPrivateSubjectRules();
     let olId = mediaId;
     let subjects: string[] | undefined;
 
@@ -1272,10 +1279,30 @@ export class MediaRequest {
       }
     }
 
+    // A private book stays private, and a new one may turn private
+    const privateSource = privateSourceForRequest({
+      media,
+      subjects,
+      askedPrivate: !!requestBody.isPrivate,
+      mayAskPrivate:
+        getPrivateBooksSettings().requesterChoice ||
+        user.hasPermission(Permission.MANAGE_REQUESTS),
+    });
+    const wasPrivate = !!media.isPrivate;
+
+    if (privateSource) {
+      media.isPrivate = true;
+      media.privateSource = privateSource;
+    }
+
     // Each format is requested as a whole, like a movie. Requests for
-    // another recording of the audiobook are apart.
+    // another recording of the audiobook are apart. Someone else's request
+    // for a private book is invisible, so only the requester's own count.
     const existing = (media.requests ?? []).find(
       (request) =>
+        (!media?.isPrivate ||
+          request.requestedBy?.id === undefined ||
+          request.requestedBy.id === requestUser.id) &&
         request.isAudiobook === isAudiobook &&
         !request.recording &&
         request.status !== MediaRequestStatus.DECLINED &&
@@ -1326,6 +1353,11 @@ export class MediaRequest {
     });
 
     await requestRepository.save(request);
+
+    if (media.isPrivate && !wasPrivate) {
+      await loadPrivateBooks();
+    }
+
     return request;
   }
 
@@ -2082,6 +2114,12 @@ export class MediaRequest {
           event = `${entity.is4k ? '4K ' : ''}${mediaType} Request Not Found`;
           notifyAdmin = false;
           break;
+      }
+
+      // A private book is never announced in shared channels; admins are
+      // still told about requests waiting for them
+      if (media.isPrivate) {
+        notifySystem = false;
       }
 
       // The decline reason, or why nothing was found

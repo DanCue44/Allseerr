@@ -35,6 +35,7 @@ import {
   removeMediaFromService,
 } from '@server/lib/mediaRemoval';
 import { Permission } from '@server/lib/permissions';
+import { hiddenMediaIdsForViewer } from '@server/lib/privateBooks/state';
 import { getSettings } from '@server/lib/settings';
 import {
   getMediaSubtitles,
@@ -130,6 +131,16 @@ mediaRoutes.get('/', async (req, res, next) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { status, ...rest } = whereClause;
     where = getBookFormatWhere(bookFormat, rest);
+  }
+
+  // Private books the person may not see are not in their lists
+  const hiddenIds = hiddenMediaIdsForViewer();
+
+  if (hiddenIds.length) {
+    const notHidden = { id: Not(In(hiddenIds)) };
+    where = Array.isArray(where)
+      ? where.map((clause) => ({ ...clause, ...notHidden }))
+      : { ...(where ?? {}), ...notHidden };
   }
 
   // The music and books libraries sort and filter on what Lidarr and

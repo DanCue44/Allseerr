@@ -10290,6 +10290,216 @@ paths:
                       restricted:
                         type: boolean
                         example: false
+  /private-books:
+    get:
+      summary: Get private books
+      description: Returns the private book settings, every private book with who can see it, and the admins and request managers with whether each sees every private book. Requires the `ADMIN` permission.
+      tags:
+        - books
+      responses:
+        '200':
+          description: Private books returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  settings:
+                    type: object
+                    properties:
+                      subjects:
+                        type: string
+                      requesterChoice:
+                        type: boolean
+                  books:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        mediaId:
+                          type: number
+                        olId:
+                          type: string
+                          nullable: true
+                        source:
+                          type: string
+                          nullable: true
+                          enum: [rule, admin, requester, null]
+                        ebook:
+                          type: boolean
+                        audiobook:
+                          type: boolean
+                        title:
+                          type: string
+                          nullable: true
+                        authors:
+                          type: array
+                          items:
+                            type: string
+                        openedBy:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id:
+                                type: number
+                              displayName:
+                                type: string
+                  viewers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: number
+                        displayName:
+                          type: string
+                        seesAll:
+                          type: boolean
+  /private-books/settings:
+    post:
+      summary: Update private book settings
+      description: Sets the subjects that make a requested book private and whether requesters may keep a request private. Requires the `ADMIN` permission.
+      tags:
+        - books
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subjects:
+                  type: string
+                  example: political science, elections
+                requesterChoice:
+                  type: boolean
+      responses:
+        '200':
+          description: Settings saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subjects:
+                    type: string
+                  requesterChoice:
+                    type: boolean
+  /private-books/viewers/{userId}:
+    post:
+      summary: Set whether a user sees every private book
+      description: Applies in Allseerr and in the user's Audiobookshelf account. Requires the `ADMIN` permission.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seesAll:
+                  type: boolean
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: number
+                  seesAll:
+                    type: boolean
+        '404':
+          description: User not found
+  /private-books/requests/{userId}:
+    get:
+      summary: Get a user's book requests
+      description: The books a user requested, newest first, with whether each is private. Requires the `ADMIN` permission.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Book requests returned
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        mediaId:
+                          type: number
+                        olId:
+                          type: string
+                          nullable: true
+                        isPrivate:
+                          type: boolean
+                        requestedAt:
+                          type: string
+                        ebook:
+                          type: boolean
+                        audiobook:
+                          type: boolean
+                        title:
+                          type: string
+                          nullable: true
+                        authors:
+                          type: array
+                          items:
+                            type: string
+  /private-books/book/{olId}:
+    post:
+      summary: Make a book private or public
+      description: A private book is seen only by the people who requested it; making it public shows it to everyone again. Requires the `MANAGE_REQUESTS` permission.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: olId
+          required: true
+          schema:
+            type: string
+            example: OL45804W
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                private:
+                  type: boolean
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  olId:
+                    type: string
+                  isPrivate:
+                    type: boolean
   /blocklist:
     get:
       summary: Returns blocklisted items
@@ -13312,6 +13522,9 @@ paths:
                       null,
                     ]
                   description: Audiobooks on Talearr only. The readings to ask for, honored when Audiobook Versions is set to `requester` (see `audiobookVersions` in the public settings and `books.audiobookVersions` in `GET /nobookends/status`) and ignored otherwise. Without one, such a request asks for both. Refused with 400 when unknown.
+                isPrivate:
+                  type: boolean
+                  description: Books only. Keeps a book the server does not have yet to the people who request it (see `privateBookRequests` in the public settings; users with `MANAGE_REQUESTS` may always ask). Ignored when not allowed or when the book is already on the server.
                 comicKind:
                   type: string
                   enum: [manga, comic]
