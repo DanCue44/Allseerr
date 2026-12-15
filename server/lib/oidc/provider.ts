@@ -60,12 +60,26 @@ export const getClientApp = (clientId: string): OidcApp | null => {
 /**
  * Where an app may send people after signing out. Audiobookshelf sends its
  * login page under its base path, /audiobookshelf unless it was changed, so
- * both forms are allowed for each address it signs in through.
+ * both forms are allowed for each address it signs in through. Grimmory
+ * sends its login page next to its sign in return address.
  */
 export const postLogoutRedirectUris = (
   app: string,
   redirectUris: string[]
 ): string[] => {
+  if (app === 'grimmory') {
+    return [
+      ...new Set(
+        redirectUris
+          .filter(
+            (uri) =>
+              /^https?:\/\//.test(uri) && uri.endsWith('/oauth2-callback')
+          )
+          .map((uri) => `${uri.slice(0, -'/oauth2-callback'.length)}/login`)
+      ),
+    ];
+  }
+
   if (app !== 'audiobookshelf') {
     return [];
   }
@@ -98,10 +112,12 @@ const toClientMetadata = (client: OidcClientSettings): ClientMetadata => ({
   ),
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
-  // Kavita (ASP.NET) sends the secret in the body, Audiobookshelf and
-  // Komga in the Authorization header
+  // Kavita (ASP.NET) and Grimmory send the secret in the body,
+  // Audiobookshelf and Komga in the Authorization header
   token_endpoint_auth_method:
-    client.app === 'kavita' ? 'client_secret_post' : 'client_secret_basic',
+    client.app === 'kavita' || client.app === 'grimmory'
+      ? 'client_secret_post'
+      : 'client_secret_basic',
   // Audiobookshelf's app signs in through a mobile redirect
   application_type: client.redirectUris.some((uri) => !uri.startsWith('http'))
     ? 'native'

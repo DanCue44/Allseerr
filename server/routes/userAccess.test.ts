@@ -12,8 +12,10 @@ import {
   accountMatchScore,
   appUsernameFor,
   generateAppPassword,
+  isAppConnected,
   syncEveryone,
 } from '@server/lib/userAccess';
+import { getReadingAppChoices } from '@server/lib/userAccess/readingApps';
 import { checkUser, isAuthenticated } from '@server/middleware/auth';
 import authRoutes from '@server/routes/auth';
 import userAccessSettingsRoutes from '@server/routes/settings/userAccess';
@@ -99,10 +101,10 @@ beforeEach(() => {
   settings.notifications.agents.email.enabled = false;
   settings.audiobookshelf = { url: '' };
   settings.userAccess = {
-    audiobookshelf: { url: abs.url, apiKey: 'abs-key' },
-    kavita: { url: kavita.url, apiKey: 'kavita-key' },
-    komga: { url: komga.url, apiKey: 'komga-key' },
-    grimmory: {},
+    audiobookshelf: { url: abs.url, apiKey: 'abs-key', removed: false },
+    kavita: { url: kavita.url, apiKey: 'kavita-key', removed: false },
+    komga: { url: komga.url, apiKey: 'komga-key', removed: false },
+    grimmory: { removed: false },
     emailPasswords: true,
     oidc: { enabled: false, clients: [] },
     plexDefault: defaultPlexDefaultAccess(),
@@ -195,8 +197,48 @@ describe('user access settings', () => {
     );
   });
 
+  it('removes an app, Audiobookshelf under Services included, and adds it back', async () => {
+    const settings = getSettings();
+    settings.audiobookshelf = { url: 'http://abs:80' };
+    settings.userAccess = {
+      ...settings.userAccess,
+      // Only linked under Services, the key added here
+      audiobookshelf: { url: '', apiKey: 'abs-key' },
+      readingApps: { audiobook: 'grimmory', ebook: 'kavita', comic: 'kavita' },
+    };
+    assert.equal(isAppConnected('audiobookshelf'), true);
+
+    const agent = await loginAs('admin@seerr.dev');
+    for (const app of ['audiobookshelf', 'kavita'] as const) {
+      const res = await agent
+        .delete(`/settings/user-access/${app}`)
+        .expect(200);
+      assert.equal(res.body[app].url, '');
+      assert.equal(res.body[app].apiKeySet, false);
+      assert.equal(isAppConnected(app), false);
+    }
+
+    assert.equal(getSettings().userAccess.kavita.apiKey, '');
+    // Kinds read in Kavita go back to their default apps, others stay
+    assert.deepEqual(getReadingAppChoices(), {
+      audiobook: 'grimmory',
+      ebook: 'audiobookshelf',
+      comic: 'kavita',
+    });
+
+    await agent
+      .post('/settings/user-access')
+      .send({ kavita: { url: kavita.url, apiKey: 'kavita-key' } })
+      .expect(200);
+    assert.equal(isAppConnected('kavita'), true);
+    assert.equal(getSettings().userAccess.kavita.removed, false);
+
+    await agent.delete('/settings/user-access/plex').expect(404);
+  });
+
   it('is for admins only', async () => {
     const agent = await loginAs('demo@seerr.dev');
+    await agent.delete('/settings/user-access/kavita').expect(403);
     await agent.get('/settings/user-access').expect(403);
     await agent.get('/user-access/people').expect(403);
   });

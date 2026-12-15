@@ -1,6 +1,8 @@
 import type { GrimmoryUser } from '@server/api/grimmory';
 import GrimmoryAPI, { isGrimmoryAdmin } from '@server/api/grimmory';
+import logger from '@server/logger';
 import type { AxiosRequestConfig } from 'axios';
+import { randomBytes } from 'crypto';
 import type {
   AppAccess,
   AppAccountSummary,
@@ -37,6 +39,9 @@ export const grimmoryLibraryIds = (
     .map(Number)
     .filter((id) => Number.isFinite(id));
 
+// Used only between making an account and handing it its real password
+const passingPassword = (): string => randomBytes(24).toString('base64url');
+
 const toAccount = (user: GrimmoryUser): RemoteAccount => ({
   id: String(user.id),
   username: user.username,
@@ -51,7 +56,7 @@ const toAccount = (user: GrimmoryUser): RemoteAccount => ({
 export class GrimmoryAdminAPI implements UserAccessAppClient {
   private api: GrimmoryAPI;
 
-  constructor(options: UserAccessClientOptions) {
+  constructor(private options: UserAccessClientOptions) {
     this.api = new GrimmoryAPI({
       url: options.url,
       username: options.username,
@@ -169,8 +174,46 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
     };
   }
 
+  /**
+   * Grimmory makes a person change a password an admin gave them before
+   * anything else, sign in with Allseerr included. So the account gets a
+   * passing password from the admin and the person's own account changes it
+   * to the real one, which Grimmory takes as their own.
+   */
+  private async settlePassword(
+    account: RemoteAccount,
+    passing: string,
+    password: string
+  ): Promise<void> {
+    try {
+      await new GrimmoryAPI({
+        url: this.options.url,
+        username: account.username,
+        password: passing,
+        timeout: this.options.timeout ?? 15000,
+      }).request({
+        method: 'put',
+        url: '/api/v1/users/change-password',
+        data: { currentPassword: passing, newPassword: password },
+      });
+    } catch (e) {
+      // The password works either way, Grimmory then asks for a new one
+      logger.warn('Grimmory kept asking for a new password', {
+        label: 'User Access',
+        username: account.username,
+        message: (e as Error).message,
+      });
+      await this.call({
+        method: 'put',
+        url: '/api/v1/users/change-user-password',
+        data: { userId: Number(account.id), newPassword: password },
+      });
+    }
+  }
+
   public async createAccount(account: NewAppAccount): Promise<RemoteAccount> {
     const email = account.email || `${account.username}@allseerr.invalid`;
+    const passing = passingPassword();
 
     // Answers 204 without the account, which is then found by its username
     await this.call({
@@ -178,7 +221,7 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
       url: '/api/v1/auth/register',
       data: {
         username: account.username,
-        password: account.password,
+        password: passing,
         name: account.username,
         email,
         selectedLibraries: grimmoryLibraryIds(
@@ -196,6 +239,8 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
     if (!created) {
       throw new UserAccessAppError('Grimmory did not make the new account.');
     }
+
+    await this.settlePassword(toAccount(created), passing, account.password);
 
     return toAccount(created);
   }
@@ -235,11 +280,14 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
     account: RemoteAccount,
     password: string
   ): Promise<void> {
+    const passing = passingPassword();
+
     await this.call({
       method: 'put',
       url: '/api/v1/users/change-user-password',
-      data: { userId: Number(account.id), newPassword: password },
+      data: { userId: Number(account.id), newPassword: passing },
     });
+    await this.settlePassword(account, passing, password);
   }
 
   public async deleteAccount(account: RemoteAccount): Promise<void> {

@@ -1,5 +1,6 @@
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
+import ConfirmButton from '@app/components/Common/ConfirmButton';
 import Modal from '@app/components/Common/Modal';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
 import {
@@ -9,7 +10,7 @@ import {
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition } from '@headlessui/react';
-import { PencilIcon } from '@heroicons/react/24/solid';
+import { PencilIcon, TrashIcon } from '@heroicons/react/24/solid';
 import type { UserAccessApp } from '@server/constants/userAccess';
 import type { UserAccessSettingsResponse } from '@server/interfaces/api/userAccessInterfaces';
 import axios from 'axios';
@@ -27,6 +28,10 @@ const messages = defineMessages(
     connected: 'Connected',
     notConnected: 'Not connected',
     edit: 'Edit',
+    remove: 'Remove',
+    removeConfirm: 'Sure?',
+    removeSuccess:
+      '{app} removed. Accounts already made there are kept in {app}.',
     editApp: '{app} connection',
     url: 'Address',
     urlHelp: 'The address Allseerr reaches {app} at, such as http://{example}',
@@ -91,6 +96,28 @@ const AppConnections = ({ settings, onChange }: AppConnectionsProps) => {
     grimmory: '',
   };
 
+  const hasConnection = (app: UserAccessApp) =>
+    !!settings[app].url ||
+    !!settings[app].username ||
+    settings[app].apiKeySet ||
+    settings[app].passwordSet;
+
+  const remove = async (app: UserAccessApp) => {
+    try {
+      await axios.delete(`/api/v1/settings/user-access/${app}`);
+      addToast(
+        intl.formatMessage(messages.removeSuccess, { app: APP_NAMES[app] }),
+        { autoDismiss: true, appearance: 'success' }
+      );
+      onChange();
+    } catch {
+      addToast(intl.formatMessage(messages.saveFailure), {
+        autoDismiss: true,
+        appearance: 'error',
+      });
+    }
+  };
+
   const isConnected = (app: UserAccessApp) =>
     !!settings[app].url &&
     (settings[app].apiKeySet ||
@@ -147,10 +174,22 @@ const AppConnections = ({ settings, onChange }: AppConnectionsProps) => {
                 )}
               </div>
             </div>
-            <Button buttonSize="sm" onClick={() => setEditing(app)}>
-              <PencilIcon />
-              <span>{intl.formatMessage(messages.edit)}</span>
-            </Button>
+            <div className="flex shrink-0 flex-col items-end gap-2">
+              <Button buttonSize="sm" onClick={() => setEditing(app)}>
+                <PencilIcon />
+                <span>{intl.formatMessage(messages.edit)}</span>
+              </Button>
+              {hasConnection(app) && (
+                <ConfirmButton
+                  onClick={() => remove(app)}
+                  confirmText={intl.formatMessage(messages.removeConfirm)}
+                  className="h-8 px-3 text-xs"
+                >
+                  <TrashIcon className="mr-1 h-4 w-4" />
+                  <span>{intl.formatMessage(messages.remove)}</span>
+                </ConfirmButton>
+              )}
+            </div>
           </li>
         ))}
       </ul>

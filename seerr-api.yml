@@ -1358,7 +1358,7 @@ components:
       properties:
         app:
           type: string
-          enum: [audiobookshelf, kavita, komga, nobookends]
+          enum: [audiobookshelf, kavita, komga, grimmory, nobookends]
         clientId:
           type: string
           example: allseerr-kavita
@@ -6798,7 +6798,7 @@ paths:
               properties:
                 app:
                   type: string
-                  enum: [audiobookshelf, kavita, komga, nobookends]
+                  enum: [audiobookshelf, kavita, komga, grimmory, nobookends]
                 redirectUris:
                   type: array
                   items:
@@ -6915,6 +6915,28 @@ paths:
                 $ref: '#/components/schemas/NoBookEndsDirectoryStatus'
         '400':
           description: The Application URL or Plex is not set up
+  /settings/user-access/{app}:
+    delete:
+      summary: Remove an app from user access
+      description: Clears the app's address and admin credentials, so the address saved for it under Services no longer stands in for it either. Kinds of books read in the app go back to their default app. Accounts already made in the app stay there.
+      tags:
+        - settings
+      parameters:
+        - in: path
+          name: app
+          required: true
+          schema:
+            type: string
+            enum: [audiobookshelf, kavita, komga, grimmory]
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccessSettings'
+        '404':
+          description: Unknown app
   /settings/user-access/{app}/test:
     post:
       summary: Test an app connection for user access

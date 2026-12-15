@@ -8,6 +8,7 @@ import {
   READING_KIND_APPS,
   USER_ACCESS_APPS,
   USER_ACCESS_APP_NAMES,
+  defaultReadingAppChoices,
   isUserAccessApp,
 } from '@server/constants/userAccess';
 import { getRepository } from '@server/datasource';
@@ -109,8 +110,23 @@ const mergeConnection = (
       incoming.apiKey !== undefined ? trimmed(incoming.apiKey) : saved.apiKey,
     password:
       incoming.password !== undefined ? incoming.password : saved.password,
+    // Saving a connection adds a removed app back
+    removed: false,
   };
 };
+
+/**
+ * A removed app: nothing saved for it, and the address under Services no
+ * longer stands in for it. Every field is set, saved settings are merged.
+ */
+export const removedConnection = (): UserAccessAppConnection => ({
+  url: '',
+  publicUrl: '',
+  username: '',
+  apiKey: '',
+  password: '',
+  removed: true,
+});
 
 userAccessSettingsRoutes.get('/', (_req, res) => {
   res.status(200).json(maskUserAccessSettings(getSettings().userAccess));
@@ -444,6 +460,46 @@ userAccessSettingsRoutes.post<
 });
 
 /**
+ * Removes an app: its address and admin credentials are cleared, and kinds
+ * of books read in it go back to their default app. Accounts already made
+ * in the app stay there, untouched.
+ */
+userAccessSettingsRoutes.delete<{ app: string }, UserAccessSettingsResponse>(
+  '/:app',
+  async (req, res, next) => {
+    const { app } = req.params;
+
+    if (!isUserAccessApp(app)) {
+      return next({ status: 404, message: 'Unknown app.' });
+    }
+
+    const settings = getSettings();
+    const current = settings.userAccess;
+    const defaults = defaultReadingAppChoices();
+    const choices = getReadingAppChoices();
+
+    settings.userAccess = {
+      ...current,
+      [app]: removedConnection(),
+      readingApps: Object.fromEntries(
+        READING_KINDS.map((kind) => [
+          kind,
+          choices[kind] === app ? defaults[kind] : choices[kind],
+        ])
+      ) as ReadingAppChoices,
+    };
+    await settings.save();
+
+    logger.info('Removed an app from user access', {
+      label: 'User Access',
+      app,
+    });
+
+    return res.status(200).json(maskUserAccessSettings(settings.userAccess));
+  }
+);
+
+/**
  * The addresses each app sends people back to after signing in with
  * Allseerr, from the app's public address
  */
@@ -468,6 +524,8 @@ export const defaultRedirectUris = (app: OidcApp): string[] => {
       return [`${base}/signin-oidc`];
     case 'komga':
       return [`${base}/login/oauth2/code/allseerr`];
+    case 'grimmory':
+      return [`${base}/oauth2-callback`];
   }
 };
 

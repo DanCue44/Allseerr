@@ -22,10 +22,11 @@ const OIDC_APP_NAMES: Record<OidcApp, string> = {
   audiobookshelf: 'Audiobookshelf',
   kavita: 'Kavita',
   komga: 'Komga',
+  grimmory: 'Grimmory',
   nobookends: 'NoBookEnds',
 };
 
-const SETUP_APPS: OidcApp[] = ['audiobookshelf', 'kavita', 'komga'];
+const SETUP_APPS: OidcApp[] = ['audiobookshelf', 'kavita', 'komga', 'grimmory'];
 
 const messages = defineMessages(
   'components.Settings.SettingsUserAccess.SignInWithAllseerr',
@@ -58,6 +59,8 @@ const messages = defineMessages(
       'In Kavita, open Server Settings, OpenID Connect. Set Authority to the issuer address, Client ID and Secret to the values here, turn on Provision accounts and Sync user settings, and save. Kavita then restarts. Kavita reads libraries by name and the age limit from Allseerr at every sign in.',
     stepsKomga:
       'Add these variables to the Komga container and restart it: {variables} Komga signs people in by email. Allseerr sets their libraries and age limit in Komga within 30 minutes of their first sign in, or right away from People.',
+    stepsGrimmory:
+      'In Grimmory, open Settings, OIDC. Set Provider Name to {applicationTitle}, Issuer URI to the issuer address, and Client ID and Client Secret to the values here. Leave Scopes empty, set Display Name Claim to name and Groups Claim to groups, then save and turn on OIDC Login. Keep Link Existing Local Accounts on, so people {applicationTitle} already made a Grimmory account for sign in to it by username. Turn on Automatic User Provisioning to make an account for everyone else with access. To make {applicationTitle} admins Grimmory admins, add a Group Mapping for allseerr-admin and set Group Sync Mode.',
   }
 );
 
@@ -126,6 +129,10 @@ const SignInWithAllseerr = () => {
               {komgaVariables(data.issuer ?? '', clientId, secret)}
             </pre>
           ),
+        });
+      case 'grimmory':
+        return intl.formatMessage(messages.stepsGrimmory, {
+          applicationTitle: currentSettings.applicationTitle,
         });
       default:
         return null;

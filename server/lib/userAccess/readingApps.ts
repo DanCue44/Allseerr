@@ -83,6 +83,8 @@ const KIND_PURPOSES: Record<string, string> = {
   'audiobook,ebook': 'Audiobooks and ebooks',
   comic: 'Comics and manga',
   'ebook,comic': 'Ebooks, comics and manga',
+  'audiobook,comic': 'Audiobooks, comics and manga',
+  'audiobook,ebook,comic': 'Audiobooks, ebooks, comics and manga',
 };
 
 const DEFAULT_PURPOSES: Record<UserAccessApp, string> = {

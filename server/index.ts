@@ -41,6 +41,7 @@ import createCustomProxyAgent, {
 import { isPgsql } from '@server/utils/dbType';
 import { initDemoData } from '@server/utils/demoMode';
 import { initializeDnsCache } from '@server/utils/dnsCache';
+import { answerH2cUpgrades } from '@server/utils/h2cUpgrade';
 import restartFlag from '@server/utils/restartFlag';
 import '@server/utils/userAgent';
 import { getClientIp } from '@supercharge/request-ip';
@@ -350,6 +351,7 @@ app
         });
       });
     }
+    answerH2cUpgrades(httpServer, server);
     httpServer.on('error', (err) => {
       logger.error('Failed to start server', {
         label: 'Server',

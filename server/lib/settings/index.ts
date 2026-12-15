@@ -131,6 +131,9 @@ export interface UserAccessAppConnection {
   // Or the admin's sign in, for apps where an API key is not enough
   username?: string;
   password?: string;
+  // The admin removed the app here, so the address saved for it under
+  // Services (Audiobookshelf, Grimmory) no longer stands in for it
+  removed?: boolean;
 }
 
 /**
@@ -1472,10 +1475,13 @@ class Settings {
       audiobookshelfEnabled: !!this.audiobookshelf.url,
       readingAppsEnabled: USER_ACCESS_APPS.some((app) => {
         const connection = this.userAccess[app];
-        // Audiobookshelf is often only linked for book links
+        // Audiobookshelf is often only linked for book links, unless the
+        // admin removed it from the apps
         const url =
           connection.url ||
-          (app === 'audiobookshelf' ? this.audiobookshelf.url : undefined);
+          (app === 'audiobookshelf' && !connection.removed
+            ? this.audiobookshelf.url
+            : undefined);
 
         return (
           !!url &&

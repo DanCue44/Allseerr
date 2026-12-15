@@ -57,7 +57,7 @@ export const READING_KIND_APPS: Record<ReadingKind, readonly UserAccessApp[]> =
   {
     audiobook: ['audiobookshelf', 'grimmory'],
     ebook: ['audiobookshelf', 'kavita', 'grimmory'],
-    comic: ['kavita', 'komga'],
+    comic: ['kavita', 'komga', 'grimmory'],
   };
 
 export type ReadingAppChoices = Record<ReadingKind, UserAccessApp>;

@@ -588,6 +588,8 @@ export interface FakeGrimmoryUser {
   name: string;
   email: string;
   password: string;
+  // Set by an admin: Grimmory asks for a new one at the next sign in
+  defaultPassword?: boolean;
   assignedLibraries: { id: number; name: string }[];
   permissions: Record<string, boolean>;
 }
@@ -642,7 +644,7 @@ export const startFakeGrimmory = async ({
           accessToken: token,
           refreshToken: `refresh-${token}`,
           expires: Date.now() + 3600_000,
-          isDefaultPassword: false,
+          isDefaultPassword: !!user.defaultPassword,
         },
       };
     }
@@ -659,6 +661,17 @@ export const startFakeGrimmory = async ({
 
     if (url.pathname === '/api/v1/users/me') {
       return { status: 200, body: me };
+    }
+    if (url.pathname === '/api/v1/users/change-password') {
+      if (b.currentPassword !== me.password) {
+        return { status: 400, body: { message: 'Password incorrect' } };
+      }
+      if (b.newPassword === me.password) {
+        return { status: 400, body: { message: 'Password same as current' } };
+      }
+      me.password = String(b.newPassword);
+      me.defaultPassword = false;
+      return { status: 200 };
     }
     if (url.pathname === '/api/v1/version') {
       return { status: 200, body: { current: 'v1.4.0' } };
@@ -707,6 +720,7 @@ export const startFakeGrimmory = async ({
         name: String(b.name),
         email: String(b.email),
         password: String(b.password),
+        defaultPassword: true,
         assignedLibraries: libraries
           .filter((library) => selected.includes(library.id))
           .map(({ id, name }) => ({ id, name })),

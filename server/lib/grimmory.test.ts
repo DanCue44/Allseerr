@@ -229,6 +229,9 @@ describe('Grimmory user access', () => {
       [1]
     );
     assert.strictEqual(created?.permissions.canDownload, true);
+    // The password is the person's own, Grimmory asks for no new one
+    assert.strictEqual(created?.password, 'first-password');
+    assert.strictEqual(created?.defaultPassword, false);
     assert.deepStrictEqual(await client().getAccountAccess(account), {
       libraryIds: ['1'],
     });
@@ -255,6 +258,7 @@ describe('Grimmory user access', () => {
 
     await client().setPassword(account, 'second-password');
     assert.strictEqual(created?.password, 'second-password');
+    assert.strictEqual(created?.defaultPassword, false);
 
     assert.deepStrictEqual(
       (await client().listAccounts()).map((a) => [a.username, a.isAdmin]),

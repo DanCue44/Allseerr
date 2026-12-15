@@ -10,6 +10,7 @@ export const OIDC_APPS = [
   'audiobookshelf',
   'kavita',
   'komga',
+  'grimmory',
   'nobookends',
 ] as const;
 

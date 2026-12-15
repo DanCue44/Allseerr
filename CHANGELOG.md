@@ -2,6 +2,19 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.28 - 2026-12-15
+
+### Added
+
+- Sign in with Allseerr for Grimmory. Settings > User Access lists Grimmory under Sign in with Allseerr with its own client, and the steps match Grimmory's OIDC settings. People Allseerr made a Grimmory account for are linked to it by username, and signing out returns to Grimmory's login page (#11).
+- Grimmory can be the comics app under Reading apps. Its hint says how comic readers such as Mihon and Komelia can use Grimmory's Komga API (#11).
+- A Remove button for each connected app in Settings > User Access. Removing an app stops Allseerr managing it; accounts already made there stay in the app. An Audiobookshelf set up under Services no longer comes back as connected after it is removed (#11).
+
+### Fixed
+
+- Grimmory and other Java apps no longer time out when they call Allseerr over plain http. Their requests ask to switch to HTTP/2 first, and Allseerr left those unanswered on sign in and API addresses.
+- Grimmory accounts made by Allseerr no longer ask for a new password at the first sign in, Sign in with Allseerr included.
+
 ## 3.5.2.27 - 2026-12-12
 
 ### Fixed

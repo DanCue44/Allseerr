@@ -20,6 +20,8 @@ const messages = defineMessages(
     audiobook: 'Audiobooks',
     ebook: 'Ebooks',
     comic: 'Comics and manga',
+    comicGrimmory:
+      'Comic apps such as Mihon and Komelia can read Grimmory as a Komga server: turn on Komga API in Grimmory under Settings, OPDS, then add its address with /komga at the end and sign in with an OPDS user made in Grimmory.',
     saved: 'Reading apps saved.',
     saveFailure: 'Something went wrong while saving the reading apps.',
   }
@@ -29,7 +31,7 @@ const messages = defineMessages(
 const OPTIONS: Record<ReadingKind, UserAccessApp[]> = {
   audiobook: ['audiobookshelf', 'grimmory'],
   ebook: ['audiobookshelf', 'kavita', 'grimmory'],
-  comic: ['kavita', 'komga'],
+  comic: ['kavita', 'komga', 'grimmory'],
 };
 
 /**
@@ -92,6 +94,11 @@ const ReadingAppChoices = () => {
                 ))}
               </select>
             </div>
+            {kind === 'comic' && data.comic === 'grimmory' && (
+              <div className="label-tip mt-2">
+                {intl.formatMessage(messages.comicGrimmory)}
+              </div>
+            )}
           </div>
         </div>
       ))}

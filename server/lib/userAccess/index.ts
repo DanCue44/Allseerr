@@ -96,6 +96,11 @@ const connectionFor = (app: UserAccessApp): UserAccessAppConnection => {
   const settings = getSettings();
   const connection = settings.userAccess[app];
 
+  // Removed here: the services' address does not bring it back
+  if (connection.removed) {
+    return {};
+  }
+
   // Grimmory set up in the services signs in the same way
   if (app === 'grimmory' && !connection.url && settings.grimmory.url) {
     return {

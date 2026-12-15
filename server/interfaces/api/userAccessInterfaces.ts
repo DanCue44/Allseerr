@@ -11,7 +11,12 @@ import type {
 
 export type AgeLimit = 'none' | 'teen' | 'tween' | 'kids';
 
-export type OidcApp = 'audiobookshelf' | 'kavita' | 'komga' | 'nobookends';
+export type OidcApp =
+  | 'audiobookshelf'
+  | 'kavita'
+  | 'komga'
+  | 'grimmory'
+  | 'nobookends';
 
 export interface AppLibrary {
   id: string;

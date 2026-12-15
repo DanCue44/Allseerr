@@ -19,7 +19,8 @@ import authRoutes from '@server/routes/auth';
 import oidcRoutes from '@server/routes/oidc';
 import userAccessSettingsRoutes from '@server/routes/settings/userAccess';
 import { setupTestDb } from '@server/test/db';
-import { startFakeKavita } from '@server/test/fakeApps';
+import { startFakeGrimmory, startFakeKavita } from '@server/test/fakeApps';
+import { createHash, randomBytes } from 'crypto';
 import express from 'express';
 import session from 'express-session';
 import request from 'supertest';
@@ -407,6 +408,102 @@ describe('sign in with Allseerr', () => {
     assert.equal(other.status, 400);
   });
 
+  it('signs a person in to Grimmory with PKCE and its secret in the body, and back out', async () => {
+    const grimmory = await startFakeGrimmory({
+      username: 'admin',
+      password: 'grimmory-pass',
+    });
+    try {
+      const settings = getSettings();
+      settings.userAccess = {
+        ...settings.userAccess,
+        grimmory: {
+          url: grimmory.url,
+          publicUrl: 'https://grimmory.example.com',
+          username: 'admin',
+          password: 'grimmory-pass',
+        },
+      };
+
+      const admin = await loginAs('admin@seerr.dev');
+      const defaults = await admin
+        .get('/api/v1/settings/user-access/oidc')
+        .expect(200);
+      assert.deepEqual(defaults.body.defaultRedirectUris.grimmory, [
+        'https://grimmory.example.com/oauth2-callback',
+      ]);
+      const created = await admin
+        .post('/api/v1/settings/user-access/oidc/clients')
+        .send({ app: 'grimmory' })
+        .expect(201);
+      assert.equal(created.body.client.clientId, 'allseerr-grimmory');
+
+      const user = await demoUser();
+      await updatePerson(user.id, {
+        apps: { grimmory: { enabled: true, libraryIds: null } },
+      });
+
+      const redirect = 'https://grimmory.example.com/oauth2-callback';
+      const verifier = randomBytes(32).toString('base64url');
+      const agent = await loginAs('demo@seerr.dev');
+      const start = await agent.get('/oidc/auth').query({
+        client_id: 'allseerr-grimmory',
+        redirect_uri: redirect,
+        response_type: 'code',
+        // Grimmory's default scopes
+        scope: 'openid profile email groups offline_access',
+        state: 'state-g',
+        code_challenge: createHash('sha256')
+          .update(verifier)
+          .digest('base64url'),
+        code_challenge_method: 'S256',
+        prompt: 'consent',
+      });
+      assert.equal(start.status, 303, start.text);
+      const finished = await agent.get(pathOf(start.headers.location));
+      assert.equal(finished.status, 303, finished.text);
+      const resumed = await agent.get(pathOf(finished.headers.location));
+      assert.equal(resumed.status, 303, resumed.text);
+      const back = new URL(resumed.headers.location);
+      assert.equal(`${back.origin}${back.pathname}`, redirect);
+      const code = back.searchParams.get('code');
+      assert.ok(code);
+
+      const token = await request(server)
+        .post('/oidc/token')
+        .type('form')
+        .send({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirect,
+          client_id: 'allseerr-grimmory',
+          client_secret: created.body.clientSecret,
+          code_verifier: verifier,
+        })
+        .expect(200);
+
+      const info = await request(server)
+        .get('/oidc/me')
+        .set('Authorization', `Bearer ${token.body.access_token}`)
+        .expect(200);
+      assert.equal(info.body.preferred_username, 'demo');
+      assert.equal(info.body.email, 'demo@seerr.dev');
+      assert.deepEqual(info.body.groups, [
+        'allseerr-user',
+        'allseerr-grimmory',
+      ]);
+
+      // Grimmory sends people to its login page after signing out
+      const out = await request(server).get('/oidc/session/end').query({
+        client_id: 'allseerr-grimmory',
+        post_logout_redirect_uri: 'https://grimmory.example.com/login',
+      });
+      assert.equal(out.status, 200, out.text);
+    } finally {
+      await grimmory.close();
+    }
+  });
+
   it('builds the sign out addresses from the Audiobookshelf sign in addresses', () => {
     assert.deepEqual(
       postLogoutRedirectUris('audiobookshelf', [
@@ -426,5 +523,12 @@ describe('sign in with Allseerr', () => {
       ['https://example.com/audiobookshelf/login']
     );
     assert.deepEqual(postLogoutRedirectUris('kavita', [KAVITA_REDIRECT]), []);
+    assert.deepEqual(
+      postLogoutRedirectUris('grimmory', [
+        'https://grimmory.example.com/oauth2-callback',
+        'https://example.com/books/oauth2-callback',
+      ]),
+      ['https://grimmory.example.com/login', 'https://example.com/books/login']
+    );
   });
 });
