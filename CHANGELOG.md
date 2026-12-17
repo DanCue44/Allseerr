@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.29 - 2026-12-17
+
+### Fixed
+
+- The Lidarr scan no longer stops Allseerr on very large music libraries. It read every album in one request, and a library of a few hundred thousand albums answered with more text than Node can hold, which shut Allseerr down. Albums are now read one artist at a time, and the music library pages do the same (#20).
+
 ## 3.5.2.28 - 2026-12-15
 
 ### Added
