@@ -57,18 +57,33 @@ const buildMusicIndex = async (): Promise<LibraryMetadataIndex> => {
         url: LidarrAPI.buildUrl(server, '/api/v1'),
       });
 
-      for (const album of await lidarr.getAlbums()) {
-        if (!album.foreignAlbumId || index.has(album.foreignAlbumId)) {
-          continue;
-        }
+      // Read per artist: one listing of a large library is too big to read
+      await lidarr.forEachArtistAlbums(
+        async (albums) => {
+          for (const album of albums) {
+            if (!album.foreignAlbumId || index.has(album.foreignAlbumId)) {
+              continue;
+            }
 
-        index.set(album.foreignAlbumId, {
-          title: album.title,
-          creator: album.artist?.artistName,
-          releaseDate: toDate(album.releaseDate),
-          albumType: album.albumType?.toLowerCase(),
-        });
-      }
+            index.set(album.foreignAlbumId, {
+              title: album.title,
+              creator: album.artist?.artistName,
+              releaseDate: toDate(album.releaseDate),
+              albumType: album.albumType?.toLowerCase(),
+            });
+          }
+        },
+        {
+          onArtistError: (artist, e) => {
+            logger.warn('Failed to read the albums of an artist', {
+              label: 'Media Library',
+              server: server.name,
+              artistId: artist.id,
+              errorMessage: e.message,
+            });
+          },
+        }
+      );
     } catch (e) {
       logger.warn('Failed to read albums for the music library', {
         label: 'Media Library',

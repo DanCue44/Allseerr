@@ -1,7 +1,7 @@
 import CoverArtArchive from '@server/api/coverartarchive';
 import MusicBrainz from '@server/api/musicbrainz';
 import type { MbReleaseGroup } from '@server/api/musicbrainz/interfaces';
-import type { LidarrAlbum } from '@server/api/servarr/lidarr';
+import type { LidarrAlbum, LidarrArtist } from '@server/api/servarr/lidarr';
 import LidarrAPI from '@server/api/servarr/lidarr';
 import {
   MediaRequestStatus,
@@ -27,14 +27,38 @@ const AVAILABLE_MBID = '1dc4c347-a1db-32aa-b14f-bc9cc507b843';
 const MISSING_MBID = 'b1392450-e666-3926-a536-22c65f834433';
 const UNMONITORED_MBID = 'f4d0a6a4-8bbc-3e8a-a6c9-1d4f1c0b8a3e';
 
-let getAlbumsImpl: () => Promise<LidarrAlbum[]> = async () => [];
-Object.defineProperty(LidarrAPI.prototype, 'getAlbums', {
+// Albums are read per artist: the artists listed, then each one's albums
+let artistsImpl: () => Promise<LidarrArtist[]> = async () => [fakeArtist()];
+let getAlbumsImpl: (
+  artistId: number
+) => Promise<LidarrAlbum[]> = async () => [];
+const albumRequests: number[] = [];
+// getArtists is an instance arrow function, so the prototype answers for it
+Object.defineProperty(LidarrAPI.prototype, 'getArtists', {
   set() {},
   get() {
-    return async () => getAlbumsImpl();
+    return async () => artistsImpl();
   },
   configurable: true,
 });
+mock.method(
+  LidarrAPI.prototype,
+  'getAlbumsByArtistId',
+  async (artistId: number) => {
+    albumRequests.push(artistId);
+    return getAlbumsImpl(artistId);
+  }
+);
+
+function fakeArtist(overrides: Partial<LidarrArtist> = {}): LidarrArtist {
+  return {
+    id: 1,
+    artistName: 'Radiohead',
+    foreignArtistId: 'a74b1b7f-71a5-4011-9441-d0b5e4122711',
+    monitored: true,
+    ...overrides,
+  };
+}
 
 mock.method(MediaRequest, 'sendNotification', async () => undefined);
 
@@ -139,7 +163,9 @@ describe('getLidarrAlbumState', () => {
 describe('Lidarr Scanner', () => {
   beforeEach(() => {
     configureLidarr();
+    artistsImpl = async () => [fakeArtist()];
     getAlbumsImpl = async () => [];
+    albumRequests.length = 0;
   });
 
   it('saves Lidarr albums as available or processing music', async () => {
@@ -241,6 +267,103 @@ describe('Lidarr Scanner', () => {
       where: { mbId: MISSING_MBID },
     });
     assert.strictEqual(media.status, MediaStatus.DELETED);
+  });
+
+  it('reads albums per artist and saves albums of every artist', async () => {
+    const mbid = (n: number) =>
+      `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    artistsImpl = async () => [
+      fakeArtist({ id: 1 }),
+      fakeArtist({ id: 2, artistName: 'Portishead' }),
+      fakeArtist({ id: 3, artistName: 'Massive Attack' }),
+    ];
+    // More albums than one bundle, spread over the artists, plus albums
+    // the scan leaves alone
+    getAlbumsImpl = async (artistId) =>
+      Array.from({ length: 45 }, (_, i) => {
+        const n = artistId * 1000 + i;
+        return fakeAlbum({
+          id: n,
+          artistId,
+          foreignAlbumId: mbid(n),
+          ...(i % 3 === 0
+            ? { monitored: false, statistics: missingTracks }
+            : {}),
+        });
+      });
+
+    await runWithMockTimers(() => lidarrScanner.run());
+
+    assert.deepStrictEqual(albumRequests, [1, 2, 3]);
+    const mediaRepository = getRepository(Media);
+    assert.strictEqual(
+      await mediaRepository.count({ where: { mediaType: MediaType.MUSIC } }),
+      90
+    );
+    const saved = await mediaRepository.findOneOrFail({
+      where: { mbId: mbid(3044) },
+    });
+    assert.strictEqual(saved.status, MediaStatus.AVAILABLE);
+    assert.strictEqual(saved.externalServiceId, 3044);
+    assert.strictEqual(
+      await mediaRepository.count({ where: { mbId: mbid(3042) } }),
+      0
+    );
+    assert.deepStrictEqual(lidarrScanner.status().total, 135);
+    assert.deepStrictEqual(lidarrScanner.status().progress, 135);
+  });
+
+  it('goes on past an artist that fails and keeps every album', async () => {
+    const mediaRepository = getRepository(Media);
+    // Listed by the artist that fails; a full listing would reset it
+    const unlisted = await mediaRepository.save(
+      new Media({
+        mbId: MISSING_MBID,
+        mediaType: MediaType.MUSIC,
+        status: MediaStatus.AVAILABLE,
+        serviceId: 3,
+        externalServiceId: 11,
+      })
+    );
+    const findAlbum = mock.method(
+      LidarrAPI.prototype,
+      'findAlbum',
+      async () => undefined
+    );
+    artistsImpl = async () => [fakeArtist({ id: 1 }), fakeArtist({ id: 2 })];
+    getAlbumsImpl = async (artistId) => {
+      if (artistId === 2) {
+        throw new Error('timeout of 30000ms exceeded');
+      }
+      return [fakeAlbum()];
+    };
+
+    try {
+      await runWithMockTimers(() => lidarrScanner.run());
+    } finally {
+      findAlbum.mock.restore();
+    }
+
+    const available = await mediaRepository.findOneOrFail({
+      where: { mbId: AVAILABLE_MBID },
+    });
+    assert.strictEqual(available.status, MediaStatus.AVAILABLE);
+    const kept = await mediaRepository.findOneOrFail({
+      where: { id: unlisted.id },
+    });
+    assert.strictEqual(kept.status, MediaStatus.AVAILABLE);
+    assert.strictEqual(findAlbum.mock.callCount(), 0);
+  });
+
+  it('fails gracefully when Lidarr cannot list its artists', async () => {
+    artistsImpl = async () => {
+      throw new Error('[Lidarr] Failed to retrieve artists: ECONNREFUSED');
+    };
+
+    await runWithMockTimers(() => lidarrScanner.run());
+
+    assert.deepStrictEqual(albumRequests, []);
+    assert.strictEqual(lidarrScanner.status().running, false);
   });
 
   it('skips servers with sync disabled', async () => {

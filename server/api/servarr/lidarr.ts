@@ -105,24 +105,90 @@ export interface MetadataProfile {
   name: string;
 }
 
+// Artists whose albums are read at the same time
+const ALBUM_FETCH_CONCURRENCY = 4;
+// Artists failing one after another mean Lidarr itself is failing
+const MAX_ARTIST_FAILURES_IN_A_ROW = 20;
+
 class LidarrAPI extends ServarrBase<{ albumId: number }> {
   constructor({ url, apiKey }: { url: string; apiKey: string }) {
     super({ url, apiKey, cacheName: 'lidarr', apiName: 'Lidarr' });
   }
 
-  public getAlbums = async (): Promise<LidarrAlbum[]> => {
-    try {
-      const response = await this.axios.get<LidarrAlbum[]>('/album', {
-        timeout: libraryTimeout(),
-      });
+  /**
+   * Reads the albums of the whole library one artist at a time and hands
+   * each artist's albums to `handle` as they arrive. A few artists are read
+   * at once, and `handle` runs for one artist at a time, in artist order.
+   *
+   * The whole library is never read in one request: a large library (some
+   * hundred thousand albums) answers /album with more text than Node can
+   * hold in one string, which aborts the process.
+   *
+   * Failing to list the artists, or a run of artists in a row failing
+   * (Lidarr went down), throws. A single artist that fails is reported to
+   * `onArtistError` and skipped. Errors thrown by `handle` are passed on.
+   */
+  public async forEachArtistAlbums(
+    handle: (albums: LidarrAlbum[], artist: LidarrArtist) => Promise<void>,
+    {
+      concurrency = ALBUM_FETCH_CONCURRENCY,
+      onArtistError,
+    }: {
+      concurrency?: number;
+      onArtistError?: (artist: LidarrArtist, error: Error) => void;
+    } = {}
+  ): Promise<{ artists: number; failedArtists: number }> {
+    let artists: LidarrArtist[];
 
-      return response.data;
+    try {
+      artists = await this.getArtists();
     } catch (e) {
-      throw new Error(`[Lidarr] Failed to retrieve albums: ${e.message}`, {
-        cause: e,
-      });
+      throw new Error(
+        `[Lidarr] Failed to retrieve albums: ${e.cause?.message ?? e.message}`,
+        { cause: e }
+      );
     }
-  };
+
+    let failedArtists = 0;
+    let failedInARow = 0;
+    const size = Math.max(1, concurrency);
+
+    for (let start = 0; start < artists.length; start += size) {
+      const batch = artists.slice(start, start + size);
+      const results = await Promise.allSettled(
+        batch.map((artist) => this.getAlbumsByArtistId(artist.id))
+      );
+
+      for (const [i, result] of results.entries()) {
+        const artist = batch[i];
+
+        if (result.status === 'rejected') {
+          failedArtists++;
+          failedInARow++;
+          onArtistError?.(artist, result.reason);
+
+          if (failedInARow >= MAX_ARTIST_FAILURES_IN_A_ROW) {
+            throw new Error(
+              `[Lidarr] Failed to retrieve albums: ${failedInARow} artists in a row failed, last: ${result.reason?.message}`,
+              { cause: result.reason }
+            );
+          }
+          continue;
+        }
+
+        failedInARow = 0;
+
+        // The per artist listing may leave the artist out of each album
+        for (const album of result.value) {
+          album.artist ??= artist;
+        }
+
+        await handle(result.value, artist);
+      }
+    }
+
+    return { artists: artists.length, failedArtists };
+  }
 
   public getCalendar = async ({
     start,

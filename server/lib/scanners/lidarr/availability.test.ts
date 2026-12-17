@@ -34,18 +34,20 @@ let albumById: Record<number, LidarrAlbum> = {};
 let albumError: Error | undefined;
 const findAlbumCalls: number[] = [];
 
-Object.defineProperty(LidarrAPI.prototype, 'getAlbums', {
+// Albums are read per artist; one artist holds them all here
+Object.defineProperty(LidarrAPI.prototype, 'getArtists', {
   set() {},
   get() {
     return async () => {
       if (libraryError) {
         throw libraryError;
       }
-      return albums;
+      return [{ id: 1, artistName: 'Radiohead', foreignArtistId: 'a1' }];
     };
   },
   configurable: true,
 });
+mock.method(LidarrAPI.prototype, 'getAlbumsByArtistId', async () => albums);
 mock.method(LidarrAPI.prototype, 'findAlbum', async (id: number) => {
   findAlbumCalls.push(id);
   if (albumError) {

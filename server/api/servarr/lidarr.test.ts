@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 
 import { LIBRARY_TIMEOUT_MS } from '@server/api/servarr/base';
-import type { LidarrAlbum } from '@server/api/servarr/lidarr';
+import type { LidarrAlbum, LidarrArtist } from '@server/api/servarr/lidarr';
 import LidarrAPI from '@server/api/servarr/lidarr';
 import { getSettings } from '@server/lib/settings';
 
@@ -147,7 +147,7 @@ describe('LidarrAPI.removeAlbumFiles', () => {
   });
 });
 
-describe('LidarrAPI.getAlbums', () => {
+describe('LidarrAPI.getArtists', () => {
   const timeoutOf = async (apiRequestTimeout: number) => {
     const settings = getSettings();
     const before = settings.network.apiRequestTimeout;
@@ -164,7 +164,7 @@ describe('LidarrAPI.getAlbums', () => {
         timeout = config?.timeout;
         return { data: [] };
       };
-      await lidarr.getAlbums();
+      await lidarr.getArtists();
       return timeout;
     } finally {
       settings.network.apiRequestTimeout = before;
@@ -181,5 +181,152 @@ describe('LidarrAPI.getAlbums', () => {
 
   it('keeps no limit when the timeout is 0', async () => {
     assert.equal(await timeoutOf(0), 0);
+  });
+});
+
+describe('LidarrAPI.forEachArtistAlbums', () => {
+  const artist = (id: number): LidarrArtist => ({
+    id,
+    artistName: `Artist ${id}`,
+    foreignArtistId: `artist-${id}`,
+    monitored: true,
+  });
+
+  /**
+   * A Lidarr client listing the given artists, each holding one album per
+   * artist id. Artists in `failing` answer with an error.
+   */
+  const libraryApi = (
+    artists: LidarrArtist[] | Error,
+    { failing = [] as number[] } = {}
+  ) => {
+    const lidarr = new LidarrAPI({
+      url: 'http://localhost:8686/api/v1',
+      apiKey: 'test-key',
+    });
+    const requests: { url: string; artistId?: number }[] = [];
+    let open = 0;
+    let mostOpen = 0;
+    const http = (lidarr as unknown as { axios: Record<string, unknown> })
+      .axios;
+
+    http.get = async (
+      url: string,
+      config?: { params?: { artistId?: number } }
+    ) => {
+      requests.push({ url, artistId: config?.params?.artistId });
+      if (url === '/artist') {
+        if (artists instanceof Error) {
+          throw artists;
+        }
+        return { data: artists };
+      }
+      if (url === '/album') {
+        const artistId = config?.params?.artistId;
+        open++;
+        mostOpen = Math.max(mostOpen, open);
+        await new Promise((resolve) => setImmediate(resolve));
+        open--;
+        if (artistId === undefined) {
+          throw new Error('the whole library was asked for');
+        }
+        if (failing.includes(artistId)) {
+          throw new Error(`artist ${artistId} failed`);
+        }
+        return {
+          data: [fakeAlbum({ id: artistId * 100, artistId })],
+        };
+      }
+      return { data: {} };
+    };
+
+    return { lidarr, requests, mostOpen: () => mostOpen };
+  };
+
+  it('reads albums artist by artist, never the whole library', async () => {
+    const artists = Array.from({ length: 10 }, (_, i) => artist(i + 1));
+    const { lidarr, requests, mostOpen } = libraryApi(artists);
+    const seen: { artistId: number; albumIds: number[]; name?: string }[] = [];
+
+    const result = await lidarr.forEachArtistAlbums(
+      async (albums, owner) => {
+        seen.push({
+          artistId: owner.id,
+          albumIds: albums.map((album) => album.id),
+          name: albums[0]?.artist?.artistName,
+        });
+      },
+      { concurrency: 3 }
+    );
+
+    assert.deepStrictEqual(result, { artists: 10, failedArtists: 0 });
+    assert.deepStrictEqual(
+      seen.map((entry) => entry.artistId),
+      artists.map((a) => a.id)
+    );
+    assert.deepStrictEqual(seen[0], {
+      artistId: 1,
+      albumIds: [100],
+      name: 'Artist 1',
+    });
+    assert.ok(
+      requests
+        .filter((r) => r.url === '/album')
+        .every((r) => r.artistId !== undefined)
+    );
+    assert.ok(mostOpen() <= 3, `at most 3 at once, saw ${mostOpen()}`);
+    assert.ok(mostOpen() > 1, 'artists are read side by side');
+  });
+
+  it('skips an artist that fails and goes on', async () => {
+    const { lidarr } = libraryApi([artist(1), artist(2), artist(3)], {
+      failing: [2],
+    });
+    const seen: number[] = [];
+    const failed: number[] = [];
+
+    const result = await lidarr.forEachArtistAlbums(
+      async (_albums, owner) => {
+        seen.push(owner.id);
+      },
+      { onArtistError: (owner) => failed.push(owner.id) }
+    );
+
+    assert.deepStrictEqual(seen, [1, 3]);
+    assert.deepStrictEqual(failed, [2]);
+    assert.deepStrictEqual(result, { artists: 3, failedArtists: 1 });
+  });
+
+  it('fails like before when Lidarr cannot list its library', async () => {
+    const { lidarr } = libraryApi(new Error('connect ECONNREFUSED'));
+
+    await assert.rejects(
+      lidarr.forEachArtistAlbums(async () => undefined),
+      /Failed to retrieve albums: connect ECONNREFUSED/
+    );
+  });
+
+  it('stops when artist after artist fails', async () => {
+    const artists = Array.from({ length: 40 }, (_, i) => artist(i + 1));
+    const { lidarr, requests } = libraryApi(artists, {
+      failing: artists.map((a) => a.id),
+    });
+
+    await assert.rejects(
+      lidarr.forEachArtistAlbums(async () => undefined),
+      /Failed to retrieve albums: 20 artists in a row failed/
+    );
+    assert.ok(requests.filter((r) => r.url === '/album').length < 40);
+  });
+
+  it('passes on what the handler throws', async () => {
+    const { lidarr } = libraryApi([artist(1), artist(2)]);
+
+    await assert.rejects(
+      lidarr.forEachArtistAlbums(async () => {
+        throw new Error('scan aborted');
+      }),
+      /scan aborted/
+    );
   });
 });

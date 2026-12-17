@@ -22,10 +22,31 @@ import { In } from 'typeorm';
 const LABEL = 'Lidarr Scan';
 
 /**
+ * What the availability check needs of an album in the Lidarr library.
+ * The scan keeps only this much of each album, so a large library fits in
+ * memory.
+ */
+export type LidarrAlbumListing = Pick<
+  LidarrAlbum,
+  'id' | 'foreignAlbumId' | 'monitored'
+> & { statistics?: { trackFileCount: number } };
+
+export const toLidarrAlbumListing = (
+  album: LidarrAlbum
+): LidarrAlbumListing => ({
+  id: album.id,
+  foreignAlbumId: album.foreignAlbumId,
+  monitored: album.monitored,
+  statistics: album.statistics
+    ? { trackFileCount: album.statistics.trackFileCount }
+    : undefined,
+});
+
+/**
  * Whether Lidarr has given up on an album: it is not monitored and Lidarr
  * says it has no track files. An album without statistics is not.
  */
-export const isAbandonedLidarrAlbum = (album: LidarrAlbum): boolean =>
+export const isAbandonedLidarrAlbum = (album: LidarrAlbumListing): boolean =>
   !album.monitored && album.statistics?.trackFileCount === 0;
 
 /**
@@ -39,7 +60,7 @@ export const isAbandonedLidarrAlbum = (album: LidarrAlbum): boolean =>
 export const checkLidarrAlbum = async (
   lidarr: LidarrAPI,
   media: Media,
-  library: LidarrAlbum[]
+  library: LidarrAlbumListing[]
 ): Promise<'present' | 'gone' | 'unknown'> => {
   const listed = library.filter((album) => album.foreignAlbumId === media.mbId);
 
@@ -237,14 +258,15 @@ const plexGetter = (): (() => Promise<PlexAPI | undefined>) => {
 /**
  * Resets the available and processing albums of a Lidarr server that
  * Lidarr no longer has. Runs only on a complete, non-empty album listing;
- * Lidarr failing to list its albums ends the scan before this. An album
+ * Lidarr failing to list its albums ends the scan before this, and an
+ * artist whose albums could not be read makes the scan skip it. An album
  * that cannot be checked is kept, and an available album the media
  * server still has (or might have) stays available.
  */
 export const syncLidarrAvailability = async (
   lidarr: LidarrAPI,
   serverIds: number[],
-  albums: LidarrAlbum[],
+  albums: LidarrAlbumListing[],
   isRunning: () => boolean = () => true
 ): Promise<void> => {
   if (albums.length === 0) {

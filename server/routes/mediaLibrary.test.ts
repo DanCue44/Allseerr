@@ -23,14 +23,18 @@ import mediaRoutes from './media';
 let albums: Partial<LidarrAlbum>[] = [];
 let books: Partial<ChaptarrBook>[] = [];
 
-// getAlbums is an instance arrow function, so the prototype answers for it
-Object.defineProperty(LidarrAPI.prototype, 'getAlbums', {
+// getArtists is an instance arrow function, so the prototype answers for it.
+// Albums are read per artist; one artist holds them all here.
+Object.defineProperty(LidarrAPI.prototype, 'getArtists', {
   get() {
-    return async () => albums;
+    return async () => [
+      { id: 1, artistName: 'Various', foreignArtistId: 'a1' },
+    ];
   },
   set() {},
   configurable: true,
 });
+mock.method(LidarrAPI.prototype, 'getAlbumsByArtistId', async () => albums);
 mock.method(ChaptarrAPI.prototype, 'getAllBooks', async () => books);
 
 const app = express();
