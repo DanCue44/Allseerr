@@ -746,6 +746,35 @@ describe('discoverStack', () => {
     });
   });
 
+  it('keeps the search in use when other addresses are checked', async () => {
+    const sonarr = await started(
+      startFakeArr({ app: 'Sonarr', apiVersion: 'v3', apiKey: 'kept-key' })
+    );
+    const search = (typedOnly: boolean, address: string) =>
+      discoverStack({
+        catalog: [definition('sonarr', 'servarr', portOf(sonarr.url))],
+        lookup: localNames([]),
+        hosts: ['127.0.0.1'],
+        addresses: [address],
+        typedOnly,
+        docker: null,
+      });
+    const inUse = await search(false, sonarr.url);
+    const isKept = () => !!getDiscoveredApp(inUse.id, inUse.apps[0].id)?.apiKey;
+
+    for (let mistyped = 0; mistyped < 6; mistyped++) {
+      const nothing = await search(true, 'http://127.0.0.1:1');
+      assert.strictEqual(nothing.apps.length, 0);
+    }
+    assert.ok(isKept());
+
+    for (let found = 0; found < 6; found++) {
+      await search(true, sonarr.url);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      assert.ok(isKept());
+    }
+  });
+
   it('forgets a discovery when asked to', async () => {
     const sonarr = await started(
       startFakeArr({ app: 'Sonarr', apiVersion: 'v3', apiKey: 'gone-key' })

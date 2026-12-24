@@ -1333,6 +1333,23 @@ describe('stack apply and undo', () => {
       assert.deepStrictEqual(nzbWrites(app), []);
     });
 
+    it('never writes back passwords that NZBGet has masked', async () => {
+      const app = await nzbget();
+      const { id, idOf } = await find({ nzbget: app });
+      app.options.file = nzbConfig({ 'Server1.Password': '***' });
+
+      const [step] = await apply(id, [
+        { kind: 'nzbgetFileNames', appId: idOf('nzbget') },
+      ]);
+
+      assert.deepStrictEqual(stateOf(step), [
+        'nzbgetFileNames',
+        'failed',
+        'unexpected',
+      ]);
+      assert.deepStrictEqual(nzbWrites(app), []);
+    });
+
     it('can be undone when NZBGet did not come back in time', async () => {
       const app = await nzbget({ restart: Infinity });
       const { id, idOf } = await find({ nzbget: app });

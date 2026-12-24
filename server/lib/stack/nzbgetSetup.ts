@@ -78,7 +78,10 @@ const readSettings = async (api: NzbgetAPI): Promise<NzbgetOption[]> => {
     !Array.isArray(options) ||
     !options.every(
       (option) =>
-        typeof option?.Name === 'string' && typeof option.Value === 'string'
+        typeof option?.Name === 'string' &&
+        typeof option.Value === 'string' &&
+        // How NZBGet shows a password to a login that may not see it
+        option.Value !== '***'
     ) ||
     optionValue(options, 'MainDir') === undefined
   ) {

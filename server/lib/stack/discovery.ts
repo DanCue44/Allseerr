@@ -170,12 +170,10 @@ const pruneSessions = (now = Date.now()) => {
       sessions.delete(id);
     }
   }
-  while (sessions.size > SESSIONS_KEPT) {
-    const oldest = sessions.keys().next().value;
-    if (oldest === undefined) {
-      break;
-    }
-    sessions.delete(oldest);
+  // The one that was not used for the longest time goes first
+  const byUse = [...sessions].sort(([, a], [, b]) => b.usedAt - a.usedAt);
+  for (const [id] of byUse.slice(SESSIONS_KEPT)) {
+    sessions.delete(id);
   }
 };
 
@@ -843,8 +841,11 @@ export const discoverStack = async (
     return toPublic(appId, names[index], entry);
   });
 
-  sessions.set(id, { usedAt: Date.now(), apps });
-  pruneSessions();
+  // An address with nothing at it must not push out the search the page uses
+  if (apps.size > 0 || !options.typedOnly) {
+    sessions.set(id, { usedAt: Date.now(), apps });
+    pruneSessions();
+  }
 
   return { id, apps: result, searched, rejected };
 };
