@@ -67,6 +67,27 @@ export type InstallAppState =
   | 'ready'
   | 'failed';
 
+export interface InstallNote {
+  code: /** Nothing was set up in it: it did not answer, or took no login */
+    | 'no_answer'
+    | 'login'
+    | 'connect'
+    /** The rest of it works */
+    | 'root_folder'
+    | 'download_app'
+    | 'prowlarr'
+    | 'fake_detector'
+    | 'file_names'
+    /** The new Prowlarr could not be linked to an older app */
+    | 'link_app'
+    /** For the owner to do: Allseerr cannot know the folders fit */
+    | 'no_download_app'
+    /** The new download app has to be added to the older apps */
+    | 'other_apps';
+  /** The app's own words; for `link_app` and `other_apps` their names */
+  detail?: string;
+}
+
 export interface InstallRunApp {
   kind: InstallKind;
   state: InstallAppState;
@@ -75,8 +96,8 @@ export interface InstallRunApp {
    * `setup`: it runs, but Allseerr could not set it up.
    */
   reason?: InstallFailure | 'stopped' | 'setup';
-  /** What is left to do in the app, in a sentence */
-  notes?: string[];
+  /** What did not work, or is left to do in the app */
+  notes?: InstallNote[];
 }
 
 /** The apps that were there already, and what to do with them afterwards */

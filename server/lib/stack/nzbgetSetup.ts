@@ -74,7 +74,7 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** NZBGet's settings as they are in its file, or nothing is done at all */
-const readSettings = async (api: NzbgetAPI): Promise<NzbgetOption[]> => {
+export const readSettings = async (api: NzbgetAPI): Promise<NzbgetOption[]> => {
   const options = await api.loadConfig();
   // What is not sent back is gone from the file, so a list that is not
   // plainly the whole file must never be the start of a change
@@ -94,7 +94,7 @@ const readSettings = async (api: NzbgetAPI): Promise<NzbgetOption[]> => {
   return options;
 };
 
-const saveSettings = async (
+export const saveSettings = async (
   api: NzbgetAPI,
   changes: { name: string; value: string | null }[]
 ): Promise<void> => {
@@ -114,11 +114,15 @@ const saveSettings = async (
   }
 };
 
-/** Restarts NZBGet and waits until it runs with the new values */
-const restartWith = async (
+/**
+ * Restarts NZBGet and waits until it runs with the new values. `after` is
+ * for when its login is one of them.
+ */
+export const restartWith = async (
   api: NzbgetAPI,
   isLive: (live: NzbgetOption[]) => boolean,
-  timing: NzbgetTiming = {}
+  timing: NzbgetTiming = {},
+  after: NzbgetAPI = api
 ): Promise<void> => {
   await api.reload().catch((e) => {
     // It may be gone before its answer is
@@ -133,7 +137,7 @@ const restartWith = async (
     await wait(timing.pause ?? 1000);
     try {
       // What it runs with, which only changes once it has restarted
-      if (isLive(await api.getConfig())) {
+      if (isLive(await after.getConfig())) {
         return;
       }
       answered = true;

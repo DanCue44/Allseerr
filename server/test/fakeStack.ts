@@ -86,6 +86,8 @@ export interface FakeArrOptions {
   };
   /** The folders it can see and write to (default: any) */
   folders?: string[];
+  /** More it can see, that are not for media */
+  otherFolders?: string[];
   /** Why it turns a new download client down when it tries it */
   clientProblem?: string;
 }
@@ -546,6 +548,20 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
           ],
         }));
         break;
+      case 'filesystem': {
+        const parent = url.searchParams.get('path') ?? '/';
+        body = {
+          parent,
+          files: [],
+          directories: [
+            ...(options.folders ?? []),
+            ...(options.otherFolders ?? []),
+          ]
+            .filter((folder) => folder.startsWith(parent))
+            .map((path) => ({ type: 'folder', path: `${path}/` })),
+        };
+        break;
+      }
       case 'config/host':
         body = {
           id: 1,

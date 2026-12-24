@@ -24,7 +24,9 @@ export type StackChangeKind =
   | 'failedDownloadHandling'
   | 'nzbgetFakeDetector'
   | 'nzbgetFileNames'
-  | 'nobookendsDirectory';
+  | 'nobookendsDirectory'
+  /** An app Allseerr installed */
+  | 'install';
 
 export interface StackChangeApp {
   kind: StackAppKind;
@@ -114,7 +116,9 @@ export type StackUndo =
       /** The folder for extensions, when it was moved for the install */
       folder?: NzbgetOptionChange;
     }
-  | { type: 'directory' };
+  | { type: 'directory' }
+  /** An installed app is removed where the other apps are, not from here */
+  | { type: 'none' };
 
 export interface StackChange {
   id: string;

@@ -435,7 +435,12 @@ export const undoneExtras = (
   const ticks: Partial<Record<ExtraKind, boolean>> = {};
   const seen = new Set<PublicStackChange['kind']>();
   for (const { kind, state } of changes) {
-    if (kind !== 'connect' && !seen.has(kind) && state === 'undone') {
+    if (
+      kind !== 'connect' &&
+      kind !== 'install' &&
+      !seen.has(kind) &&
+      state === 'undone'
+    ) {
       ticks[kind] = false;
     }
     seen.add(kind);

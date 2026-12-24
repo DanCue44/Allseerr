@@ -151,7 +151,7 @@ const putBack = async (
   }
 
   const { app } = change;
-  if (!app) {
+  if (!app || undo.type === 'none') {
     throw new StackStepError('unexpected');
   }
   const remembered = recallLogins(change.id);
@@ -234,6 +234,13 @@ export const undoStackChange = async (
   }
   if (change.state === 'undone') {
     return { state: 'undone', change: toPublicChange(change) };
+  }
+
+  if (change.undo.type === 'none') {
+    throw new StackRequestError(
+      400,
+      'An installed app is removed on the server, not from here.'
+    );
   }
 
   const done = takeTurn();

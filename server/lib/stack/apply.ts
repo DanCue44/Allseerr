@@ -58,8 +58,11 @@ import { runInBackground } from '@server/utils/backgroundTasks';
  * which together can take longer than a proxy waits for an answer.
  */
 
+/** What the button can do. Installing is started from a page of its own. */
+export type StackApplyKind = Exclude<StackChangeKind, 'install'>;
+
 export interface StackApplyItem {
-  kind: StackChangeKind;
+  kind: StackApplyKind;
   /** The app to change, by its id in the discovery. None for the directory. */
   appId?: string;
   /** Prowlarr: the arr the link is about */
@@ -72,7 +75,7 @@ export interface StackApplyItem {
 }
 
 export interface StackApplyStep {
-  kind: StackChangeKind;
+  kind: StackApplyKind;
   appId?: string;
   targetId?: string;
   app?: StackChangeApp;
@@ -109,7 +112,7 @@ export class StackRequestError extends Error {
 }
 
 // The order things are done in, whatever order they were sent in
-const ORDER: StackChangeKind[] = [
+const ORDER: StackApplyKind[] = [
   'connect',
   'prowlarrLink',
   'prowlarrFullSync',

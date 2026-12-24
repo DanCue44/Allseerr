@@ -13,8 +13,12 @@ import {
 } from '@app/components/Settings/ConnectStack/parts';
 import defineMessages from '@app/utils/defineMessages';
 import type { InstallKind } from '@server/lib/stack/catalog';
-import type { PublicInstallRun } from '@server/lib/stack/installRun';
+import type {
+  InstallNote,
+  PublicInstallRun,
+} from '@server/lib/stack/installRun';
 import { useIntl } from 'react-intl';
+import useNoteWords from './useNoteWords';
 import useReasonWords from './useReasonWords';
 
 const messages = defineMessages(
@@ -26,6 +30,8 @@ const messages = defineMessages(
     lead: 'Everything is installed and connected.',
     leadLeft:
       'Everything is installed and connected. {count, plural, one {One thing is} other {# things are}} left that only you can do.',
+    leadWork:
+      'Everything is installed and connected to Allseerr. What is left to do is below.',
     leadPartly:
       'Not everything worked. What did is installed and connected, the rest is below.',
     leadNothing:
@@ -70,11 +76,18 @@ const Ready = ({
 }) => {
   const intl = useIntl();
   const reasonOf = useReasonWords();
+  const noteOf = useNoteWords();
   const apps = run.apps.filter(
     ({ state, reason }) => state !== 'failed' || reason === 'setup'
   );
   const left = run.apps.filter((app) => !apps.includes(app));
-  const allWell = run.apps.every(({ state }) => state !== 'failed');
+  const notes = run.apps.flatMap((app) => app.notes ?? []);
+  // These two say what the owner has to do, not what went wrong
+  const isWork = ({ code }: InstallNote) =>
+    code === 'no_download_app' || code === 'other_apps';
+  const nothingFailed =
+    run.apps.every(({ state }) => state !== 'failed') && notes.every(isWork);
+  const allWell = nothingFailed && notes.length === 0;
 
   // The server's own address, or else the one this page was opened at
   const urlOf = ({ url, port }: PublicInstallRun['apps'][number]) =>
@@ -120,11 +133,13 @@ const Ready = ({
       lead={intl.formatMessage(
         apps.length === 0
           ? messages.leadNothing
-          : !allWell
+          : !nothingFailed
             ? messages.leadPartly
-            : toDo.length > 0
-              ? messages.leadLeft
-              : messages.lead,
+            : !allWell
+              ? messages.leadWork
+              : toDo.length > 0
+                ? messages.leadLeft
+                : messages.lead,
         { count: toDo.length }
       )}
       back={{
@@ -260,7 +275,7 @@ const Ready = ({
                       >
                         {app.reason && <p>{reasonOf(app)}</p>}
                         {app.notes?.map((note) => (
-                          <p key={note}>{note}</p>
+                          <p key={note.code}>{noteOf(note)}</p>
                         ))}
                       </div>
                     )}

@@ -85,6 +85,8 @@ const ChangeRow = ({
         ? words.failure({ ...failed, app: change.app, target: change.target })
         : undefined;
   const undone = change.state === 'undone';
+  // Allseerr can install an app, but not take it away again
+  const canUndo = change.kind !== 'install';
   const after = undone && typeof outcome === 'object' ? outcome.notes : notes;
 
   const undo = async (login?: TypedLogin): Promise<string | undefined> => {
@@ -111,7 +113,7 @@ const ChangeRow = ({
         >
           {words.change(change)}
         </p>
-        {change.state === 'pending' && (
+        {change.state === 'pending' && canUndo && (
           <p className={`${noteText} text-as-warn sm:text-as-warn`}>
             {intl.formatMessage(messages.interrupted)}
           </p>
@@ -161,7 +163,7 @@ const ChangeRow = ({
           </div>
         )}
       </div>
-      {!undone && !needsLogin && (
+      {canUndo && !undone && !needsLogin && (
         <Button
           onClick={() => void undo()}
           disabled={busy}

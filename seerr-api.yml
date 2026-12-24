@@ -1655,6 +1655,7 @@ components:
             - nzbgetFakeDetector
             - nzbgetFileNames
             - nobookendsDirectory
+            - install
         app:
           description: The app the change was made in
           allOf:
@@ -1846,8 +1847,27 @@ components:
                 enum: [download, start, create, stopped, setup]
               notes:
                 type: array
+                description: What did not work in the app, or is left to do in it
                 items:
-                  type: string
+                  type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                        - no_answer
+                        - login
+                        - connect
+                        - root_folder
+                        - download_app
+                        - prowlarr
+                        - link_app
+                        - fake_detector
+                        - file_names
+                        - no_download_app
+                        - other_apps
+                    detail:
+                      type: string
+                      description: The app's own words. For `link_app` and `other_apps` the names of the apps.
         stopped:
           type: string
           description: Why the installer stopped before it changed anything

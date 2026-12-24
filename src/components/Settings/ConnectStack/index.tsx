@@ -153,6 +153,8 @@ const ConnectStack = () => {
   const view =
     // The last part of an install is a run of the same kind
     installing ||
+    // How it ended is there until it is put away, also in another tab
+    (installState === 'done' && router.query.view === undefined) ||
     (!!install.run &&
       installState !== 'none' &&
       router.query.view === 'install') ||

@@ -24,6 +24,10 @@ const messages = defineMessages('components.Settings.ConnectStack', {
   stepNzbgetFileNames: 'Turn on real file names in {app}',
   stepNobookendsDirectory: 'List this server in the NoBookEnds directory',
 
+  changedInstall:
+    'Installed as {name}. Remove it on your server, like any other container.',
+  changedInstallFolders: 'It saves into {folders}.',
+  changedInstallDownloads: 'It downloads with {app}.',
   changedConnect: 'Connected to Allseerr as {name}.',
   changedProwlarrLink: 'Linked {target}, with full sync.',
   changedProwlarrFullSync: 'Set {target} to full sync.',
@@ -211,6 +215,27 @@ const useWords = () => {
         });
       case 'nobookendsDirectory':
         return intl.formatMessage(messages.changedNobookendsDirectory);
+      case 'install': {
+        const folders = entry.values
+          .filter(({ key }) => key === 'rootFolder')
+          .map(({ after }) => String(after));
+        const downloads = value('downloadClient')?.after;
+        return [
+          intl.formatMessage(messages.changedInstall, {
+            name: String(value('name')?.after ?? entry.app?.name ?? ''),
+          }),
+          folders.length > 0 &&
+            intl.formatMessage(messages.changedInstallFolders, {
+              folders: list(folders),
+            }),
+          downloads &&
+            intl.formatMessage(messages.changedInstallDownloads, {
+              app: String(downloads),
+            }),
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
     }
   };
 

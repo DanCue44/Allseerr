@@ -192,13 +192,63 @@ export const getDiscovery = (
   return session?.apps;
 };
 
+/** Keeps apps the way a discovery does, for apps Allseerr has just installed */
+export const keepDiscovery = (entries: DiscoveredEntry[]): string => {
+  const id = randomUUID();
+  sessions.set(id, {
+    usedAt: Date.now(),
+    apps: new Map(entries.map((entry) => [entry.id, entry])),
+  });
+  pruneSessions();
+  return id;
+};
+
 /** An app found by a recent discovery, with its key when one was found */
 export const getDiscoveredApp = (
   discoveryId: string,
   appId: string
 ): ProbedApp | undefined => getDiscovery(discoveryId)?.get(appId)?.app;
 
-export const clearDiscoverySessions = (): void => sessions.clear();
+/**
+ * The keys of apps Allseerr has just installed, in memory for an hour like
+ * the logins of what it changed. Without them the page would ask for a key
+ * the owner has never seen, right after everything was set up.
+ */
+const KEY_LIFETIME = 60 * 60 * 1000;
+let installedKeys: {
+  kind: StackAppKind;
+  apiKey: string;
+  endpoints: string[];
+  until: number;
+}[] = [];
+
+export const rememberInstalledKey = (app: ProbedApp): void => {
+  if (app.apiKey) {
+    installedKeys.push({
+      kind: app.kind,
+      apiKey: app.apiKey,
+      endpoints: (app.addresses ?? []).map(
+        (address) => `${address}:${portOf(app.url)}`
+      ),
+      until: Date.now() + KEY_LIFETIME,
+    });
+  }
+};
+
+/** The key goes to the very address the app was installed at, or nowhere */
+const installedKeyOf = (found: Found): string | undefined => {
+  installedKeys = installedKeys.filter(({ until }) => until > Date.now());
+  return installedKeys.find(
+    ({ kind, endpoints }) =>
+      kind === found.app.kind &&
+      endpoints.some((endpoint) => found.endpoints.includes(endpoint))
+  )?.apiKey;
+};
+
+export const clearDiscoverySessions = (): void => {
+  sessions.clear();
+  installedKeys = [];
+};
 
 const portOf = (url: string): string => {
   try {
@@ -823,6 +873,27 @@ export const discoverStack = async (
       app.version ??= typed.version;
       app.instanceName ??= typed.instanceName;
       app.login = typed.login;
+    }
+  }
+
+  for (const entry of merged) {
+    const { app } = entry;
+    const apiKey = app.apiKey ? undefined : installedKeyOf(entry);
+    const answer = apiKey
+      ? await probeServarrWithKey(app.url, apiKey, {
+          catalog,
+          timeout,
+          addresses: app.addresses,
+        })
+      : null;
+    if (answer) {
+      app.access = 'key_found';
+      app.apiKey = apiKey;
+      // Not one the app hands to everybody
+      app.keyTyped = true;
+      app.apiVersion = answer.apiVersion;
+      app.version = answer.version;
+      app.instanceName = answer.instanceName;
     }
   }
 

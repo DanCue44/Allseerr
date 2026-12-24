@@ -27,7 +27,11 @@ import { OIDC_PATH, oidcMiddleware } from '@server/lib/oidc/provider';
 import checkOverseerrMerge from '@server/lib/overseerrMerge';
 import { loadPrivateBooks } from '@server/lib/privateBooks/store';
 import { getSettings } from '@server/lib/settings';
-import { getInstallRun } from '@server/lib/stack/installRun';
+import { finishInstall } from '@server/lib/stack/firstStart';
+import {
+  getInstallRun,
+  setInstallFinisher,
+} from '@server/lib/stack/installRun';
 import logger from '@server/logger';
 import clearCookies from '@server/middleware/clearcookies';
 import plusAsSpace from '@server/middleware/plusAsSpace';
@@ -188,6 +192,7 @@ app
     }
 
     // An install that was going on when Allseerr was restarted
+    setInstallFinisher(finishInstall);
     getInstallRun().catch((e) => {
       logger.error('The last install could not be picked up', {
         label: 'Stack',

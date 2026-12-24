@@ -11,7 +11,6 @@ import {
   startStackApply,
 } from '@server/lib/stack/apply';
 import { STACK_APPS, stackApp } from '@server/lib/stack/apps';
-import type { StackChangeKind } from '@server/lib/stack/changes';
 import { listStackChanges, toPublicChange } from '@server/lib/stack/changes';
 import type { StackChecksInput } from '@server/lib/stack/checks';
 import { runStackChecks, savedArrConnections } from '@server/lib/stack/checks';
@@ -130,7 +129,7 @@ const applyItem = (value: unknown): StackApplyItem => {
   };
 
   return {
-    kind: item.kind as StackChangeKind,
+    kind: item.kind as StackApplyItem['kind'],
     appId: trimmed(item.appId),
     targetId: trimmed(item.targetId),
     choices:
