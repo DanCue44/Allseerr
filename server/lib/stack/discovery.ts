@@ -537,18 +537,25 @@ export const discoverStack = async (
       return true;
     });
 
-    await mapLimit(fresh, PROBES_AT_ONCE, async (candidate) => {
-      const host = hostOf(candidate.origin);
-      const addresses = candidate.anywhere
-        ? await lookup(host)
-        : await resolveLocalHost(host, lookup);
-      if (addresses.length === 0) {
-        return;
-      }
+    // Finds are added in the order the candidates were listed, not the order
+    // they answered in, so two equal finds always merge the same way
+    const answers = await mapLimit(
+      fresh,
+      PROBES_AT_ONCE,
+      async (candidate): Promise<Found | undefined> => {
+        const host = hostOf(candidate.origin);
+        const addresses = candidate.anywhere
+          ? await lookup(host)
+          : await resolveLocalHost(host, lookup);
+        if (addresses.length === 0) {
+          return undefined;
+        }
 
-      const app = await probe(candidate);
-      if (app) {
-        found.push({
+        const app = await probe(candidate);
+        if (!app) {
+          return undefined;
+        }
+        return {
           app,
           foundBy: [candidate.foundBy],
           reachable: true,
@@ -557,17 +564,18 @@ export const discoverStack = async (
           ),
           group: candidate.group,
           weight: candidate.weight ?? (isIP(host) ? 1 : 0),
-        });
+        };
       }
-    });
+    );
+    found.push(...answers.filter((answer): answer is Found => !!answer));
   };
 
   // 1. What Allseerr already has
   if (!options.typedOnly) {
-    await mapLimit(
+    const saved = await mapLimit(
       savedArrConnections(),
       PROBES_AT_ONCE,
-      async (connection) => {
+      async (connection): Promise<Found> => {
         const answer = await probeServarrWithKey(
           connection.url,
           connection.apiKey,
@@ -576,7 +584,7 @@ export const discoverStack = async (
         const kind = answer?.kind ?? connection.kind;
         const definition = catalog.find((app) => app.kind === kind);
         tried.add(connection.url);
-        found.push({
+        return {
           app: {
             kind,
             family: 'servarr',
@@ -599,9 +607,11 @@ export const discoverStack = async (
             (address) => `${address}:${portOf(connection.url)}`
           ),
           weight: 0,
-        });
+        };
       }
     );
+    // In the order they are saved in, not the order they answered in
+    found.push(...saved);
   }
 
   // 2. What the admin typed

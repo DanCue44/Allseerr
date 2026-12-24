@@ -101,6 +101,37 @@ describe('discoverStack', () => {
     await Promise.all(closers.splice(0).map((close) => close()));
   });
 
+  it('keeps the first listed name when a later one answers first', async () => {
+    const sonarr = await started(
+      startFakeArr({
+        app: 'Sonarr',
+        apiVersion: 'v3',
+        apiKey: 'sonarr-secret-key-9876',
+        version: '4.0.17.2952',
+      })
+    );
+    const port = portOf(sonarr.url);
+    // The name is tried as "localhost" and "Localhost". The first of the two
+    // is held back, so the second answers first.
+    let lookups = 0;
+    const firstLookupSlow: HostLookup = async (host) => {
+      if (lookups++ === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      return isIP(host) ? [host] : host === 'localhost' ? ['127.0.0.1'] : [];
+    };
+
+    const result = await discoverStack({
+      catalog: [definition('sonarr', 'servarr', port, ['localhost'])],
+      lookup: firstLookupSlow,
+      hosts: [],
+      docker: null,
+    });
+
+    assert.strictEqual(result.apps.length, 1);
+    assert.strictEqual(result.apps[0].url, `http://localhost:${port}`);
+  });
+
   it('finds an app by its container name and keeps the key to itself', async () => {
     const sonarr = await started(
       startFakeArr({
