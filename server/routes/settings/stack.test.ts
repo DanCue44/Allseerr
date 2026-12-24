@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { MediaServerType } from '@server/constants/server';
 import type { SonarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
+import { clearStackApplyRun } from '@server/lib/stack/apply';
 import type {
   StackAppDefinition,
   StackAppFamily,
   StackAppKind,
 } from '@server/lib/stack/apps';
+import { clearStackChanges } from '@server/lib/stack/changes';
 import type { DiscoveryResult } from '@server/lib/stack/discovery';
 import { clearDiscoverySessions } from '@server/lib/stack/discovery';
 import { createStackRoutes } from '@server/routes/settings/stack';
@@ -18,6 +20,7 @@ import {
   startFakeCleanuparr,
   startFakeNzbget,
 } from '@server/test/fakeStack';
+import { settleBackgroundTasks } from '@server/utils/backgroundTasks';
 import express from 'express';
 import request from 'supertest';
 
@@ -60,6 +63,14 @@ const appWith = (
           socketState: async () => ({ state: docker }),
           listContainers: async () => [],
         },
+      },
+      apply: {
+        extensionList: async () => undefined,
+        nzbgetTiming: { restart: 1000, pause: 5 },
+      },
+      undo: {
+        nzbgetTiming: { restart: 1000, pause: 5 },
+        lookup: async (host) => (isIP(host) ? [host] : []),
       },
     })
   );
@@ -111,7 +122,7 @@ const started = async <T extends { close(): Promise<void> }>(
 };
 
 describe('stack routes', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     const settings = getSettings();
     settings.radarr = [];
     settings.sonarr = [];
@@ -119,6 +130,8 @@ describe('stack routes', () => {
     settings.chaptarr = [];
     settings.main.mediaServerType = MediaServerType.NOT_CONFIGURED;
     clearDiscoverySessions();
+    clearStackApplyRun();
+    await clearStackChanges();
   });
 
   afterEach(async () => {
@@ -504,7 +517,7 @@ describe('stack routes', () => {
       assert.ok(!res.text.includes('cleanuparr-key-1'));
     });
 
-    it('takes Prowlarr from a discovery, key included', async () => {
+    it('checks what a discovery found, with the keys it kept', async () => {
       const sonarr = await started(
         startFakeArr({ app: 'Sonarr', apiVersion: 'v3', apiKey: 'tv-key' })
       );
@@ -527,28 +540,33 @@ describe('stack routes', () => {
         })
       );
       const app = appWith([
+        definition('sonarr', 'servarr', portOf(sonarr.url)),
         definition('prowlarr', 'servarr', portOf(prowlarr.url)),
       ]);
       const found: DiscoveryResult = (
         await request(app).post('/stack/discover').send({})
       ).body;
-      const appId = found.apps.find((entry) => entry.kind === 'prowlarr')?.id;
 
       const res = await request(app)
         .post('/stack/checks')
-        .send({ prowlarr: { discoveryId: found.id, appId } });
+        .send({ discoveryId: found.id });
       const check = res.body.checks.find(
         (entry: { kind: string }) => entry.kind === 'prowlarrSync'
       );
 
       assert.strictEqual(res.status, 200, res.body.message);
       assert.strictEqual(check.state, 'off');
+      assert.strictEqual(
+        check.app.appId,
+        found.apps.find((entry) => entry.kind === 'prowlarr')?.id
+      );
       assert.deepStrictEqual(check.items, [
         {
           key: `arr:${sonarr.url}`,
-          label: 'Series',
+          label: 'Sonarr',
           ok: false,
           value: 'addOnly',
+          appId: found.apps.find((entry) => entry.kind === 'sonarr')?.id,
         },
       ]);
     });
@@ -560,12 +578,151 @@ describe('stack routes', () => {
         { nzbget: { url: 'http://127.0.0.1:6789' } },
         { cleanuparr: { url: 'not an address' } },
         { prowlarr: { url: 'http://127.0.0.1:9696' } },
-        { prowlarr: { discoveryId: 'gone', appId: 'prowlarr-1' } },
       ]) {
         const res = await request(app).post('/stack/checks').send(body);
 
         assert.strictEqual(res.status, 400, JSON.stringify(body));
       }
+      const expired = await request(app)
+        .post('/stack/checks')
+        .send({ discoveryId: 'gone' });
+      assert.strictEqual(expired.status, 404);
+    });
+  });
+
+  describe('NZBGet, from its password to undoing an extra', () => {
+    const options = (directRename: string) =>
+      Object.entries({
+        MainDir: '/downloads',
+        Extensions: '',
+        ParRename: 'yes',
+        RarRename: 'yes',
+        DirectRename: directRename,
+      }).map(([Name, Value]) => ({ Name, Value }));
+
+    it('checks the password, keeps it, and never answers with it', async () => {
+      const nzbget = await started(
+        startFakeNzbget({
+          username: 'nzbget',
+          password: 'nzb-password-1',
+          version: '26.3',
+          config: options('no'),
+        })
+      );
+      const app = appWith([definition('nzbget', 'nzbget', portOf(nzbget.url))]);
+      const found: DiscoveryResult = (
+        await request(app).post('/stack/discover').send({})
+      ).body;
+      const login = { discoveryId: found.id, appId: found.apps[0].id };
+      const inspect = (body: object) =>
+        request(app)
+          .post('/stack/inspect')
+          .send({ ...login, ...body });
+
+      // Before there is a password nothing is known of it, or done to it
+      const before = await request(app)
+        .post('/stack/checks')
+        .send({ discoveryId: found.id });
+      assert.strictEqual(before.body.checks[0].reason, 'login_needed');
+      const item = { kind: 'nzbgetFileNames', appId: found.apps[0].id };
+      const tooSoon = await request(app)
+        .post('/stack/apply')
+        .send({ discoveryId: found.id, items: [item] });
+      assert.strictEqual(tooSoon.status, 400);
+      assert.match(tooSoon.body.message, /needs its password/);
+
+      assert.strictEqual((await inspect({})).status, 400);
+      const wrong = await inspect({ username: 'nzbget', password: 'wrong' });
+      assert.strictEqual(wrong.status, 400);
+      assert.match(wrong.body.message, /did not accept that password/);
+      const right = await inspect({
+        username: 'nzbget',
+        password: 'nzb-password-1',
+      });
+      assert.strictEqual(right.status, 200, right.body.message);
+      assert.deepStrictEqual(right.body, {
+        kind: 'nzbget',
+        appName: 'Nzbget',
+        version: '26.3',
+      });
+
+      const after = await request(app)
+        .post('/stack/checks')
+        .send({ discoveryId: found.id });
+      const names = after.body.checks.find(
+        (check: { kind: string }) => check.kind === 'nzbgetFileNames'
+      );
+      assert.strictEqual(names.state, 'partial');
+      assert.ok(!after.text.includes('nzb-password-1'));
+
+      const start = await request(app)
+        .post('/stack/apply')
+        .send({ discoveryId: found.id, items: [item] });
+      assert.strictEqual(start.status, 202, start.body.message);
+      assert.strictEqual(start.body.running, true);
+      await settleBackgroundTasks();
+
+      const run = await request(app).get('/stack/apply');
+      assert.strictEqual(run.status, 200);
+      assert.strictEqual(run.body.running, false);
+      assert.strictEqual(run.body.steps[0].state, 'done');
+      assert.deepStrictEqual(nzbget.options.config, options('yes'));
+
+      const list = await request(app).get('/stack/changes');
+      assert.deepStrictEqual(
+        list.body.changes.map((change: { kind: string }) => change.kind),
+        ['nzbgetFileNames']
+      );
+      assert.ok(!('undo' in list.body.changes[0]));
+
+      const undone = await request(app).post(
+        `/stack/changes/${list.body.changes[0].id}/undo`
+      );
+      assert.strictEqual(undone.status, 200);
+      assert.strictEqual(undone.body.state, 'undone');
+      assert.deepStrictEqual(nzbget.options.config, options('no'));
+
+      for (const res of [found, run.text, list.text, undone.text]) {
+        assert.ok(!JSON.stringify(res).includes('nzb-password-1'));
+      }
+
+      await nzbget.close();
+      closers.splice(0);
+      const gone = await inspect({ username: 'nzbget', password: 'x' });
+      assert.strictEqual(gone.status, 502);
+    });
+  });
+
+  describe('POST /apply', () => {
+    it('starts empty, and refuses a list it cannot work on', async () => {
+      const app = appWith([]);
+
+      const nothing = await request(app).get('/stack/apply');
+      assert.deepStrictEqual(nothing.body, { running: false, steps: [] });
+
+      const expired = await request(app)
+        .post('/stack/apply')
+        .send({ discoveryId: 'gone', items: [{ kind: 'connect' }] });
+      assert.strictEqual(expired.status, 404);
+
+      const found: DiscoveryResult = (
+        await request(app).post('/stack/discover').send({})
+      ).body;
+      for (const items of [
+        undefined,
+        [],
+        [null],
+        [{ kind: 'connect', appId: 'sonarr-1' }],
+        [{ kind: 'nobookendsDirectory', appUrl: 'ftp://sonarr' }],
+      ]) {
+        const res = await request(app)
+          .post('/stack/apply')
+          .send({ discoveryId: found.id, items });
+        assert.strictEqual(res.status, 400, JSON.stringify(items));
+      }
+
+      const unknown = await request(app).post('/stack/changes/nope/undo');
+      assert.strictEqual(unknown.status, 404);
     });
   });
 });

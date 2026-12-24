@@ -468,7 +468,12 @@ describe('stack checks', () => {
       })
     );
     const result = await runStackChecks({
-      nzbget: { url: server.url, username: 'user', password: 'secret' },
+      nzbgets: [
+        {
+          url: server.url,
+          login: { username: 'user', password: 'secret' },
+        },
+      ],
     });
     assert.deepEqual(
       result.checks.slice(0, 2).map((check) => check.state),

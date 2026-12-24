@@ -135,8 +135,20 @@ describe('seerr-api.yml', () => {
     app.get('/api/v1/settings/stack/environment', (_req, res) => {
       res.status(200).json({});
     });
-    for (const route of ['discover', 'probe', 'inspect', 'checks']) {
+    for (const route of [
+      'discover',
+      'probe',
+      'inspect',
+      'checks',
+      'apply',
+      'changes/:changeId/undo',
+    ]) {
       app.post(`/api/v1/settings/stack/${route}`, (_req, res) => {
+        res.status(200).json({});
+      });
+    }
+    for (const route of ['apply', 'changes']) {
+      app.get(`/api/v1/settings/stack/${route}`, (_req, res) => {
         res.status(200).json({});
       });
     }
@@ -647,7 +659,7 @@ describe('seerr-api.yml', () => {
           password: 'password',
         },
         cleanuparr: { url: 'http://cleanuparr:11011' },
-        prowlarr: { discoveryId: 'id', appId: 'prowlarr-1' },
+        prowlarr: { url: 'http://prowlarr:9696', apiKey: 'key' },
       });
     assert.strictEqual(
       stackChecksWithLogins.status,
@@ -659,6 +671,61 @@ describe('seerr-api.yml', () => {
       .post('/api/v1/settings/stack/checks')
       .send({ nzbget: 'http://nzbget:6789' });
     assert.strictEqual(badStackChecks.status, 400);
+
+    const stackApply = await request(app)
+      .post('/api/v1/settings/stack/apply')
+      .send({
+        discoveryId: 'id',
+        items: [
+          {
+            kind: 'connect',
+            appId: 'talearr-1',
+            choices: { rootFolder: null, audiobookProfileId: 2 },
+          },
+          {
+            kind: 'prowlarrLink',
+            appId: 'prowlarr-2',
+            targetId: 'talearr-1',
+            appUrl: 'http://talearr:8787',
+          },
+          { kind: 'nobookendsDirectory' },
+        ],
+      });
+    assert.strictEqual(stackApply.status, 200, stackApply.body.message);
+
+    for (const items of [
+      undefined,
+      [],
+      [{ appId: 'sonarr-1' }],
+      [{ kind: 'deleteEverything' }],
+      [{ kind: 'connect', choices: { profileId: 'HD-1080p' } }],
+    ]) {
+      const badStackApply = await request(app)
+        .post('/api/v1/settings/stack/apply')
+        .send({ discoveryId: 'id', items });
+      assert.strictEqual(badStackApply.status, 400, JSON.stringify(items));
+    }
+
+    for (const route of ['apply', 'changes']) {
+      const stackRead = await request(app).get(
+        `/api/v1/settings/stack/${route}`
+      );
+      assert.strictEqual(stackRead.status, 200, stackRead.body.message);
+    }
+
+    const stackUndo = await request(app).post(
+      '/api/v1/settings/stack/changes/some-id/undo'
+    );
+    assert.strictEqual(stackUndo.status, 200, stackUndo.body.message);
+
+    const stackUndoWithLogin = await request(app)
+      .post('/api/v1/settings/stack/changes/some-id/undo')
+      .send({ username: 'nzbget', password: 'password' });
+    assert.strictEqual(
+      stackUndoWithLogin.status,
+      200,
+      stackUndoWithLogin.body.message
+    );
 
     // GET returns null genre blocks for users who follow the server's list, and
     // the same body has to save back

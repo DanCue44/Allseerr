@@ -1,27 +1,55 @@
 import DockerAPI from '@server/api/docker';
+import NzbgetAPI, { NzbgetError } from '@server/api/nzbget';
+import type {
+  StackApplyItem,
+  StackApplyOptions,
+} from '@server/lib/stack/apply';
+import {
+  StackRequestError,
+  connectionOf,
+  getStackApplyRun,
+  startStackApply,
+} from '@server/lib/stack/apply';
 import { STACK_APPS, stackApp } from '@server/lib/stack/apps';
+import type { StackChangeKind } from '@server/lib/stack/changes';
+import { listStackChanges, toPublicChange } from '@server/lib/stack/changes';
 import type { StackChecksInput } from '@server/lib/stack/checks';
 import { runStackChecks, savedArrConnections } from '@server/lib/stack/checks';
-import type { DiscoveryOptions } from '@server/lib/stack/discovery';
-import { discoverStack, getDiscoveredApp } from '@server/lib/stack/discovery';
+import type { StackConnectChoices } from '@server/lib/stack/connect';
+import { serviceOf } from '@server/lib/stack/connect';
+import type {
+  DiscoveredEntry,
+  DiscoveryOptions,
+} from '@server/lib/stack/discovery';
+import {
+  discoverStack,
+  getDiscoveredApp,
+  getDiscovery,
+} from '@server/lib/stack/discovery';
 import {
   ArrReadError,
   inspectArr,
   inspectProwlarr,
 } from '@server/lib/stack/inspect';
 import {
+  cleanServiceUrl,
   getDefaultGateway,
   isInContainer,
   parseAddress,
 } from '@server/lib/stack/network';
+import { officialExtensions } from '@server/lib/stack/nzbgetExtensions';
 import { probeServarrWithKey } from '@server/lib/stack/probe';
+import type { StackUndoOptions } from '@server/lib/stack/undo';
+import { undoStackChange } from '@server/lib/stack/undo';
 import logger from '@server/logger';
+import type { NextFunction } from 'express';
 import { Router } from 'express';
 
 /**
  * "Connect your stack": finding the apps of a media stack, reading how they
- * are set up and checking the recommended settings. Every route here only
- * reads; nothing is changed in any app. Admin only, like all of /settings.
+ * are set up, checking the recommended settings, and turning on what the
+ * admin ticked. Only `/apply` and `/changes/:changeId/undo` change anything.
+ * Admin only, like all of /settings.
  */
 
 export interface StackRouteOptions {
@@ -30,22 +58,15 @@ export interface StackRouteOptions {
     DiscoveryOptions,
     'catalog' | 'lookup' | 'gateway' | 'docker' | 'hosts' | 'timeout'
   >;
+  /** NZBGet's official extension list, and how long its restart may take */
+  apply?: StackApplyOptions;
+  undo?: StackUndoOptions;
 }
+
+const EXPIRED = 'That search has expired. Look for your apps again.';
 
 const trimmed = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
-
-/** An http or https address with no user name or password in it, or nothing */
-const serviceUrl = (value: unknown): string | undefined => {
-  const input = trimmed(value);
-  const address = input ? parseAddress(input) : null;
-  if (!address) {
-    return undefined;
-  }
-  const port = address.port ? `:${address.port}` : '';
-  const host = address.host.includes(':') ? `[${address.host}]` : address.host;
-  return `${address.protocol}://${host}${port}${address.basePath}`;
-};
 
 const addressList = (value: unknown): string[] =>
   Array.isArray(value)
@@ -59,6 +80,63 @@ const addressList = (value: unknown): string[] =>
 
 const errorMessage = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
+
+/** What the checks need to know of the apps a discovery found */
+const checksFor = (entries: DiscoveredEntry[]): StackChecksInput => {
+  const arrs = entries.filter((entry) => !!serviceOf(entry.app.kind));
+  const prowlarrs = entries.filter((entry) => entry.app.kind === 'prowlarr');
+  const prowlarr =
+    prowlarrs.find((entry) => !!entry.app.apiKey) ?? prowlarrs[0];
+
+  return {
+    arrs: arrs
+      .filter((entry) => !!entry.app.apiKey)
+      .map((entry) => ({ ...connectionOf(entry), appId: entry.id })),
+    unreadArrs: arrs
+      .filter((entry) => !entry.app.apiKey)
+      .map((entry) => ({ kind: entry.app.kind })),
+    nzbgets: entries
+      .filter((entry) => entry.app.kind === 'nzbget')
+      .map((entry) => ({
+        url: entry.app.url,
+        name: entry.name,
+        appId: entry.id,
+        addresses: entry.app.addresses,
+        login: entry.app.login,
+      })),
+    prowlarr: prowlarr && {
+      url: prowlarr.app.url,
+      apiKey: prowlarr.app.apiKey,
+      name: prowlarr.name,
+      appId: prowlarr.id,
+      addresses: prowlarr.app.addresses,
+    },
+  };
+};
+
+/** One entry of the list the button sends */
+const applyItem = (value: unknown): StackApplyItem => {
+  const item = (value ?? {}) as Record<string, unknown>;
+  const address = (given: unknown): string | undefined => {
+    const url = cleanServiceUrl(given);
+    if (trimmed(given) && !url) {
+      throw new StackRequestError(400, 'That is not an address.');
+    }
+    return url;
+  };
+
+  return {
+    kind: item.kind as StackChangeKind,
+    appId: trimmed(item.appId),
+    targetId: trimmed(item.targetId),
+    choices:
+      typeof item.choices === 'object' && item.choices !== null
+        ? (item.choices as StackConnectChoices)
+        : undefined,
+    appUrl: address(item.appUrl),
+    prowlarrUrl: address(item.prowlarrUrl),
+  };
+};
 
 export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
   const stackRoutes = Router();
@@ -175,9 +253,41 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       discoveryId && appId ? getDiscoveredApp(discoveryId, appId) : undefined;
 
     if (!app) {
-      return next({
-        status: 404,
-        message: 'That search has expired. Look for your apps again.',
+      return next({ status: 404, message: EXPIRED });
+    }
+    if (app.family === 'nzbget') {
+      if (typeof req.body?.password !== 'string' || !req.body.password) {
+        return next({
+          status: 400,
+          message: `${app.label} needs its password.`,
+        });
+      }
+      const login = {
+        username: trimmed(req.body.username) ?? '',
+        password: req.body.password,
+      };
+      try {
+        app.version = await new NzbgetAPI({
+          url: app.url,
+          addresses: app.addresses,
+          ...login,
+        }).getVersion();
+      } catch (e) {
+        return next(
+          e instanceof NzbgetError && e.reason === 'unauthorized'
+            ? {
+                status: 400,
+                message: `${app.label} did not accept that password.`,
+              }
+            : { status: 502, message: `${app.label} did not answer.` }
+        );
+      }
+      // Kept with the discovery, on the server, for the checks and extras
+      app.login = login;
+      return res.status(200).json({
+        kind: app.kind,
+        appName: app.label,
+        version: app.version,
       });
     }
     if (app.family !== 'servarr') {
@@ -251,31 +361,44 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
   });
 
   /**
-   * Runs the checks behind the recommended list. The saved arrs are always
-   * checked; NZBGet, Cleanuparr and Prowlarr when their address and login
-   * are in the body. Those logins are used for this run only and not saved.
+   * Runs the checks behind the recommended list. With `discoveryId`, for
+   * every app that search found, connected or not. Without it for the saved
+   * arrs, and for NZBGet, Cleanuparr and Prowlarr when their address and
+   * login are in the body. Those are used for this run only and not saved.
    */
   stackRoutes.post('/checks', async (req, res, next) => {
-    const input: StackChecksInput = {};
     const body = req.body ?? {};
+    const discoveryId = trimmed(body.discoveryId);
+    const found = discoveryId ? getDiscovery(discoveryId) : undefined;
+    if (discoveryId && !found) {
+      return next({ status: 404, message: EXPIRED });
+    }
+    const input: StackChecksInput = {
+      ...(found ? checksFor([...found.values()]) : {}),
+      extensionList: options.apply?.extensionList ?? officialExtensions,
+    };
 
     if (body.nzbget) {
-      const url = serviceUrl(body.nzbget.url);
+      const url = cleanServiceUrl(body.nzbget.url);
       if (!url || typeof body.nzbget.password !== 'string') {
         return next({
           status: 400,
           message: 'NZBGet needs its address, user name and password.',
         });
       }
-      input.nzbget = {
-        url,
-        username: trimmed(body.nzbget.username) ?? '',
-        password: body.nzbget.password,
-      };
+      input.nzbgets = [
+        {
+          url,
+          login: {
+            username: trimmed(body.nzbget.username) ?? '',
+            password: body.nzbget.password,
+          },
+        },
+      ];
     }
 
     if (body.cleanuparr) {
-      const url = serviceUrl(body.cleanuparr.url);
+      const url = cleanServiceUrl(body.cleanuparr.url);
       if (!url) {
         return next({ status: 400, message: 'Cleanuparr needs its address.' });
       }
@@ -283,18 +406,8 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
     }
 
     if (body.prowlarr) {
-      // Either an address and key, or a Prowlarr a discovery found
-      const discoveryId = trimmed(body.prowlarr.discoveryId);
-      const appId = trimmed(body.prowlarr.appId);
-      const discovered =
-        discoveryId && appId ? getDiscoveredApp(discoveryId, appId) : undefined;
-      const url =
-        discovered?.kind === 'prowlarr'
-          ? discovered.url
-          : serviceUrl(body.prowlarr.url);
-      const apiKey =
-        trimmed(body.prowlarr.apiKey) ??
-        (discovered?.kind === 'prowlarr' ? discovered.apiKey : undefined);
+      const url = cleanServiceUrl(body.prowlarr.url);
+      const apiKey = trimmed(body.prowlarr.apiKey);
       if (!url || !apiKey) {
         return next({
           status: 400,
@@ -314,6 +427,79 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       return next({ status: 500, message: 'Failed to run the checks.' });
     }
   });
+
+  const requestError = (e: unknown, next: NextFunction, message: string) => {
+    if (e instanceof StackRequestError) {
+      return next({ status: e.status, message: e.message });
+    }
+    logger.error(message, { label: 'Stack', errorMessage: errorMessage(e) });
+    return next({ status: 500, message });
+  };
+
+  /**
+   * How the last run went, or how far the one that is going on has come
+   */
+  stackRoutes.get('/apply', (_req, res) =>
+    res.status(200).json(getStackApplyRun() ?? { running: false, steps: [] })
+  );
+
+  /**
+   * Does what the admin ticked, in the background: connects apps, links them
+   * to Prowlarr and turns on extras. Nothing else is changed.
+   */
+  stackRoutes.post('/apply', (req, res, next) => {
+    try {
+      const { items } = req.body ?? {};
+      const run = startStackApply(
+        trimmed(req.body?.discoveryId) ?? '',
+        Array.isArray(items) ? items.map(applyItem) : [],
+        req.user && { id: req.user.id, name: req.user.displayName },
+        options.apply
+      );
+      return res.status(202).json(run);
+    } catch (e) {
+      return requestError(e, next, 'Failed to start.');
+    }
+  });
+
+  /**
+   * Everything this flow changed, newest first
+   */
+  stackRoutes.get('/changes', async (_req, res, next) => {
+    try {
+      const changes = await listStackChanges();
+      return res.status(200).json({ changes: changes.map(toPublicChange) });
+    } catch (e) {
+      return requestError(e, next, 'Failed to read what was changed.');
+    }
+  });
+
+  /**
+   * Puts one change back. The login is only needed for an app that is not
+   * saved in Allseerr, an hour after the change or later.
+   */
+  stackRoutes.post<{ changeId: string }>(
+    '/changes/:changeId/undo',
+    async (req, res, next) => {
+      try {
+        const outcome = await undoStackChange(
+          req.params.changeId,
+          {
+            apiKey: trimmed(req.body?.apiKey),
+            username: trimmed(req.body?.username),
+            password:
+              typeof req.body?.password === 'string' && req.body.password
+                ? req.body.password
+                : undefined,
+          },
+          options.undo
+        );
+        return res.status(200).json(outcome);
+      } catch (e) {
+        return requestError(e, next, 'Failed to undo that change.');
+      }
+    }
+  );
 
   return stackRoutes;
 };

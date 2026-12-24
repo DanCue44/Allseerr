@@ -202,6 +202,42 @@ export const unregisterFromDirectory = async (): Promise<void> => {
   }
 };
 
+/**
+ * Lists this server in the directory right away, or takes it out, the way
+ * the switch in the settings does. Listing needs the Application URL and
+ * Plex: without them nothing is changed and `refused` says which is missing.
+ */
+export const setDirectoryListing = async (
+  enabled: boolean
+): Promise<
+  | { refused: 'application_url_missing' | 'plex_missing' }
+  | { refused?: undefined; status: NoBookEndsDirectoryStatus }
+> => {
+  const status = await getDirectoryStatus();
+
+  if (enabled && status.applicationUrlMissing) {
+    return { refused: 'application_url_missing' };
+  }
+  if (enabled && status.plexMissing) {
+    return { refused: 'plex_missing' };
+  }
+
+  const settings = getSettings();
+  settings.userAccess = {
+    ...settings.userAccess,
+    nobookendsDirectory: enabled,
+  };
+  await settings.save();
+
+  if (enabled) {
+    await registerWithDirectory();
+  } else {
+    await unregisterFromDirectory();
+  }
+
+  return { status: await getDirectoryStatus() };
+};
+
 let jobRunning = false;
 
 export const isDirectoryJobRunning = (): boolean => jobRunning;

@@ -1,10 +1,14 @@
+import { pinnedAgents } from '@server/lib/stack/network';
+import { proxyRequestInterceptor } from '@server/utils/customProxyAgent';
+import type { AxiosInstance } from 'axios';
 import axios from 'axios';
 
 /**
- * A client for NZBGet's JSON-RPC API, used by the stack checks. It is called
+ * A client for NZBGet's JSON-RPC API, used by the stack flow. It is called
  * the way every other service is (the outbound proxy applies unless the
- * address is on its bypass list). A redirect is never followed, so the login
- * cannot be carried to another address.
+ * address is on its bypass list), or only at the addresses that were checked
+ * when Allseerr found the app by itself. A redirect is never followed, so
+ * the login cannot be carried to another address.
  */
 
 export interface NzbgetOption {
@@ -93,8 +97,7 @@ export function compareVersions(a: string, b: string): number {
 }
 
 export default class NzbgetAPI {
-  private readonly url: string;
-  private readonly username: string;
+  private readonly client: AxiosInstance;
   private readonly password: string;
   private readonly timeout: number;
 
@@ -103,16 +106,28 @@ export default class NzbgetAPI {
     username,
     password,
     timeout = 5000,
+    addresses,
   }: {
     url: string;
     username: string;
     password: string;
     timeout?: number;
+    /** What the host name was checked as; the login is sent nowhere else */
+    addresses?: string[];
   }) {
-    this.url = url.replace(/\/+$/, '');
-    this.username = username;
+    const pinned = !!addresses && addresses.length > 0;
     this.password = password;
     this.timeout = timeout;
+    this.client = axios.create({
+      baseURL: url.replace(/\/+$/, ''),
+      auth: { username, password },
+      maxRedirects: 0,
+      validateStatus: () => true,
+      ...(pinned ? { ...pinnedAgents(addresses), proxy: false as const } : {}),
+    });
+    if (!pinned) {
+      this.client.interceptors.request.use(proxyRequestInterceptor);
+    }
   }
 
   /** An error text from NZBGet, with the password taken out if it is there */
@@ -122,19 +137,15 @@ export default class NzbgetAPI {
 
   private async request<T>(
     method: string,
-    params: string[] | boolean[] = []
+    params: unknown[] = [],
+    timeout = this.timeout
   ): Promise<T> {
     let response;
     try {
-      response = await axios.post<unknown>(
-        `${this.url}/jsonrpc`,
+      response = await this.client.post<unknown>(
+        '/jsonrpc',
         { jsonrpc: '2.0', method, params, id: 1 },
-        {
-          auth: { username: this.username, password: this.password },
-          timeout: this.timeout,
-          maxRedirects: 0,
-          validateStatus: () => true,
-        }
+        { timeout }
       );
     } catch {
       throw new NzbgetError('unreachable', 'Unable to reach NZBGet');
@@ -176,8 +187,9 @@ export default class NzbgetAPI {
   loadConfig(): Promise<NzbgetOption[]> {
     return this.request('loadconfig');
   }
-  loadExtensions(): Promise<NzbgetExtension[]> {
-    return this.request('loadextensions', [false]);
+  /** The installed extensions; `fromDisk` has NZBGet look at them again */
+  loadExtensions(fromDisk = false): Promise<NzbgetExtension[]> {
+    return this.request('loadextensions', [fromDisk]);
   }
   async testExtension(entry: string): Promise<boolean> {
     try {
@@ -187,4 +199,53 @@ export default class NzbgetAPI {
       throw error;
     }
   }
+
+  // The calls below change NZBGet. Only the apply step of the stack flow
+  // uses them, for what the admin ticked.
+
+  /**
+   * Writes the config file. NZBGet rewrites the file from the list it is
+   * sent and drops every option that is missing from it, so this takes the
+   * whole list `loadConfig()` gave, with the changes made in it.
+   */
+  saveConfig(options: NzbgetOption[]): Promise<boolean> {
+    // Only these two, in this order: NZBGet reads the list by position
+    return this.request('saveconfig', [
+      options.map(({ Name, Value }) => ({ Name, Value })),
+    ]);
+  }
+  /** Makes NZBGet read its config file again: it restarts, keeping its queue */
+  reload(): Promise<boolean> {
+    return this.request('reload');
+  }
+  /** Has NZBGet download and install an extension from its release address */
+  downloadExtension(url: string, name: string): Promise<boolean> {
+    // NZBGet fetches and unpacks the archive before it answers
+    return this.request('downloadextension', [url, name], 60000);
+  }
+  deleteExtension(name: string): Promise<boolean> {
+    return this.request('deleteextension', [name]);
+  }
+}
+
+/**
+ * The option list with one option set, added at the end when it is new. With
+ * `null` the option is taken out, and NZBGet uses its default.
+ */
+export function withOption(
+  options: NzbgetOption[],
+  name: string,
+  value: string | null
+): NzbgetOption[] {
+  const index = options.findIndex(
+    (option) => option.Name.toLowerCase() === name.toLowerCase()
+  );
+  if (value === null) {
+    return options.filter((_, at) => at !== index);
+  }
+  return index === -1
+    ? [...options, { Name: name, Value: value }]
+    : options.map((option, at) =>
+        at === index ? { ...option, Value: value } : option
+      );
 }

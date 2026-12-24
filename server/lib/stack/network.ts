@@ -174,6 +174,20 @@ export const parseAddress = (input: string): ParsedAddress | null => {
   };
 };
 
+/**
+ * An http or https address as it is used from here on, with no user name or
+ * password in it and no trailing slash, or undefined when it is not one
+ */
+export const cleanServiceUrl = (value: unknown): string | undefined => {
+  const address = typeof value === 'string' ? parseAddress(value) : null;
+  if (!address) {
+    return undefined;
+  }
+  const host = isIP(address.host) === 6 ? `[${address.host}]` : address.host;
+  const port = address.port ? `:${address.port}` : '';
+  return `${address.protocol}://${host}${port}${address.basePath}`;
+};
+
 /** `http://host:port`, with an IPv6 host in brackets */
 export const buildOrigin = (
   protocol: 'http' | 'https',

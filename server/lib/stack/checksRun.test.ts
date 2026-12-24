@@ -128,6 +128,7 @@ describe('runStackChecks', () => {
         name: 'Downloads',
         url: 'http://127.0.0.1:6789',
         username: 'nzbuser',
+        knownBy: 'Movies',
       });
     }
     assert.ok(!JSON.stringify(result).includes('nzb-secret-password'));
@@ -173,7 +174,12 @@ describe('runStackChecks', () => {
       startFakeNzbget({ username: 'user', password: 'secret' })
     );
     const result = await runStackChecks({
-      nzbget: { url: app.url, username: 'user', password: 'wrong' },
+      nzbgets: [
+        {
+          url: app.url,
+          login: { username: 'user', password: 'wrong' },
+        },
+      ],
     });
     for (const check of result.checks.slice(0, 2)) {
       assert.ok(['nzbgetFakeDetector', 'nzbgetFileNames'].includes(check.kind));
@@ -186,7 +192,12 @@ describe('runStackChecks', () => {
       startFakeNzbget({ username: 'user', password: 'secret', version: '21.1' })
     );
     const result = await runStackChecks({
-      nzbget: { url: app.url, username: 'user', password: 'secret' },
+      nzbgets: [
+        {
+          url: app.url,
+          login: { username: 'user', password: 'secret' },
+        },
+      ],
     });
     assert.equal(result.checks[0].kind, 'nzbgetFakeDetector');
     assert.equal(result.checks[0].state, 'unknown');
@@ -205,7 +216,12 @@ describe('runStackChecks', () => {
       })
     );
     const result = await runStackChecks({
-      nzbget: { url: app.url, username: 'user', password: 'secret' },
+      nzbgets: [
+        {
+          url: app.url,
+          login: { username: 'user', password: 'secret' },
+        },
+      ],
     });
     assert.equal(result.checks[0].kind, 'nzbgetFakeDetector');
     assert.equal(result.checks[0].state, 'off');

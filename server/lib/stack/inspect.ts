@@ -28,7 +28,9 @@ export type ArrReadFailure = 'unauthorized' | 'unreachable' | 'unexpected';
 export class ArrReadError extends Error {
   constructor(
     public readonly reason: ArrReadFailure,
-    public readonly status?: number
+    public readonly status?: number,
+    /** The app's own words on why it refused, when it gave any */
+    public readonly detail?: string
   ) {
     super(`The app could not be read: ${reason}`);
     this.name = 'ArrReadError';
@@ -65,7 +67,7 @@ export const createArrClient = (
 };
 
 export class ArrReader {
-  private client: AxiosInstance;
+  protected client: AxiosInstance;
 
   constructor(connection: ArrConnection, timeout = DEFAULT_TIMEOUT) {
     this.client = createArrClient(connection, timeout);
@@ -101,17 +103,104 @@ export class ArrReader {
   }
 }
 
+/**
+ * Changes a setting in an arr. Only the apply step of the stack flow writes,
+ * and only what the admin ticked. The app's own words on why it refused a
+ * change are kept (`detail`), since they are what the admin can act on.
+ */
+export class ArrWriter extends ArrReader {
+  private async send<T>(
+    method: 'put' | 'post' | 'delete',
+    path: string,
+    body?: unknown
+  ): Promise<T> {
+    let response;
+    try {
+      response = await this.client.request<T>({
+        method,
+        url: `/${path}`,
+        data: body,
+      });
+    } catch {
+      throw new ArrReadError('unreachable');
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new ArrReadError('unauthorized', response.status);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new ArrReadError(
+        'unexpected',
+        response.status,
+        refusalText(response.data)
+      );
+    }
+    return response.data;
+  }
+
+  public put<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>('put', path, body);
+  }
+
+  public post<T>(path: string, body: unknown): Promise<T> {
+    return this.send<T>('post', path, body);
+  }
+
+  public delete(path: string): Promise<unknown> {
+    return this.send<unknown>('delete', path);
+  }
+}
+
+// How the arrs and Prowlarr write an API key
+const API_KEY = /\b[0-9a-f]{32}\b/gi;
+
+/**
+ * What an arr says when it refuses a change: a list of validation failures
+ * or one message. Cut short, and with anything that looks like a key taken
+ * out, since it is shown and logged.
+ */
+const refusalText = (data: unknown): string | undefined => {
+  const messages = (Array.isArray(data) ? data : [data]).flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) {
+      return [];
+    }
+    const { errorMessage, message } = entry as Record<string, unknown>;
+    const text = typeof errorMessage === 'string' ? errorMessage : message;
+    return typeof text === 'string' && text ? [text] : [];
+  });
+  return messages.length > 0
+    ? messages.join(' ').replace(API_KEY, '[key]').slice(0, 300)
+    : undefined;
+};
+
+/** What a book server's root folder is itself set to use for one format */
+export interface StackFormatDefaults {
+  qualityProfileId?: number;
+  metadataProfileId?: number;
+}
+
 export interface StackRootFolder {
   id: number;
   path: string;
   accessible: boolean;
   freeSpace: number;
+  /** Chaptarr and Talearr: 0 both formats, 1 audiobooks, 2 ebooks */
+  folderType?: number;
+  ebook?: StackFormatDefaults;
+  audiobook?: StackFormatDefaults;
 }
 
 export interface StackProfile {
   id: number;
   name: string;
+  /**
+   * Chaptarr and Talearr: the format a profile is for. A quality profile
+   * says `ebook` or `audiobook`, a metadata profile 0 (both), 1 or 2.
+   */
+  profileType?: string | number;
 }
+
+export type BookFormat = 'ebook' | 'audiobook';
 
 export interface StackDownloadClient {
   id: number;
@@ -151,6 +240,10 @@ export interface StackSuggestion {
   /** Book servers: the profile for audiobooks */
   audiobookProfileId?: number;
   audiobookProfileName?: string;
+  /** Book servers: where audiobooks go and their metadata profile */
+  audiobookRootFolder?: string;
+  audiobookMetadataProfileId?: number;
+  audiobookMetadataProfileName?: string;
 }
 
 export interface ArrInspection {
@@ -218,8 +311,20 @@ const toProfiles = (value: unknown): StackProfile[] =>
   list(value).flatMap((item) => {
     const id = asNumber(item.id);
     const name = asString(item.name);
-    return id !== undefined && name ? [{ id, name }] : [];
+    const profileType =
+      asString(item.profileType) ?? asNumber(item.profileType);
+    return id !== undefined && name
+      ? [{ id, name, ...(profileType !== undefined ? { profileType } : {}) }]
+      : [];
   });
+
+const toFormatDefaults = (value: unknown): StackFormatDefaults | undefined =>
+  isObject(value)
+    ? {
+        qualityProfileId: asNumber(value.qualityProfileId),
+        metadataProfileId: asNumber(value.metadataProfileId),
+      }
+    : undefined;
 
 const toHealth = (value: unknown): StackHealthMessage[] =>
   list(value).map((item) => ({
@@ -290,6 +395,96 @@ export const suggestProfile = (
   return byName(profiles, [/e-?book/i]) ?? profiles[0];
 };
 
+// How Chaptarr and Talearr number the format of a root folder or of a
+// metadata profile
+const BOOK_FORMAT_TYPE: Record<BookFormat, number> = { audiobook: 1, ebook: 2 };
+const BOTH_FORMATS = 0;
+
+/** The root folders, quality profiles and metadata profiles of one format */
+export const forBookFormat = (
+  format: BookFormat,
+  rootFolders: StackRootFolder[],
+  qualityProfiles: StackProfile[],
+  metadataProfiles: StackProfile[]
+): {
+  rootFolders: StackRootFolder[];
+  qualityProfiles: StackProfile[];
+  metadataProfiles: StackProfile[];
+} => {
+  const matches = (type: string | number | undefined): boolean =>
+    type === undefined ||
+    type === BOTH_FORMATS ||
+    type === BOOK_FORMAT_TYPE[format];
+
+  return {
+    rootFolders: rootFolders.filter((folder) => matches(folder.folderType)),
+    qualityProfiles: qualityProfiles.filter(
+      (profile) => !profile.profileType || profile.profileType === format
+    ),
+    metadataProfiles: metadataProfiles.filter((profile) =>
+      matches(profile.profileType)
+    ),
+  };
+};
+
+/**
+ * What to preselect for one format of a book server: a folder of that
+ * format, and the profiles that folder is itself set to use when it names
+ * any. A server that knows no formats (Readarr) has everything under ebooks.
+ */
+export const suggestBookFormat = (
+  format: BookFormat,
+  rootFolders: StackRootFolder[],
+  qualityProfiles: StackProfile[],
+  metadataProfiles: StackProfile[]
+): {
+  rootFolder?: string;
+  profile?: StackProfile;
+  metadataProfile?: StackProfile;
+} => {
+  const knowsFormats =
+    rootFolders.some((folder) => folder.folderType !== undefined) ||
+    qualityProfiles.some((profile) => profile.profileType !== undefined);
+  if (!knowsFormats && format === 'audiobook') {
+    return {};
+  }
+
+  const mine = forBookFormat(
+    format,
+    rootFolders,
+    qualityProfiles,
+    metadataProfiles
+  );
+  const rootFolder = suggestRootFolder(mine.rootFolders);
+  const defaults = mine.rootFolders.find(
+    (folder) => folder.path === rootFolder
+  )?.[format];
+  if (!rootFolder) {
+    return {};
+  }
+
+  return {
+    rootFolder,
+    profile:
+      mine.qualityProfiles.find(
+        (profile) => profile.id === defaults?.qualityProfileId
+      ) ??
+      byName(
+        mine.qualityProfiles,
+        format === 'ebook' ? [/e-?book/i] : [/spoken|audio/i]
+      ) ??
+      (knowsFormats || format === 'ebook'
+        ? mine.qualityProfiles[0]
+        : undefined),
+    metadataProfile:
+      mine.metadataProfiles.find(
+        (profile) => profile.id === defaults?.metadataProfileId
+      ) ??
+      byName(mine.metadataProfiles, [/^standard$/i]) ??
+      mine.metadataProfiles[0],
+  };
+};
+
 const suggest = (
   kind: StackAppKind,
   instanceName: string | undefined,
@@ -297,17 +492,37 @@ const suggest = (
   qualityProfiles: StackProfile[],
   metadataProfiles: StackProfile[] | undefined
 ): StackSuggestion => {
+  if (kind === 'talearr' || kind === 'chaptarr' || kind === 'readarr') {
+    const [ebook, audiobook] = (['ebook', 'audiobook'] as const).map((format) =>
+      suggestBookFormat(
+        format,
+        rootFolders,
+        qualityProfiles,
+        metadataProfiles ?? []
+      )
+    );
+
+    return {
+      is4k: false,
+      rootFolder: ebook.rootFolder,
+      profileId: ebook.profile?.id,
+      profileName: ebook.profile?.name,
+      metadataProfileId: ebook.metadataProfile?.id,
+      metadataProfileName: ebook.metadataProfile?.name,
+      audiobookProfileId: audiobook.profile?.id,
+      audiobookProfileName: audiobook.profile?.name,
+      audiobookRootFolder: audiobook.rootFolder,
+      audiobookMetadataProfileId: audiobook.metadataProfile?.id,
+      audiobookMetadataProfileName: audiobook.metadataProfile?.name,
+    };
+  }
+
   const is4k =
     (kind === 'sonarr' || kind === 'radarr') &&
     guessIs4k(instanceName, rootFolders);
   const profile = suggestProfile(kind, qualityProfiles, is4k);
   const metadata = metadataProfiles
     ? (byName(metadataProfiles, [/^standard$/i]) ?? metadataProfiles[0])
-    : undefined;
-  const isBooks =
-    kind === 'talearr' || kind === 'chaptarr' || kind === 'readarr';
-  const audiobook = isBooks
-    ? byName(qualityProfiles, [/spoken|audio/i])
     : undefined;
 
   return {
@@ -317,8 +532,8 @@ const suggest = (
     profileName: profile?.name,
     metadataProfileId: metadata?.id,
     metadataProfileName: metadata?.name,
-    audiobookProfileId: audiobook?.id,
-    audiobookProfileName: audiobook?.name,
+    audiobookProfileId: undefined,
+    audiobookProfileName: undefined,
   };
 };
 
@@ -397,6 +612,9 @@ export const inspectArr = async (
 
   const folders: StackRootFolder[] = list(rootFolders).flatMap((item) => {
     const path = asString(item.path);
+    const folderType = asNumber(item.folderType);
+    const ebook = toFormatDefaults(item.ebook);
+    const audiobook = toFormatDefaults(item.audiobook);
     return path
       ? [
           {
@@ -404,6 +622,9 @@ export const inspectArr = async (
             path,
             accessible: item.accessible !== false,
             freeSpace: asNumber(item.freeSpace) ?? 0,
+            ...(folderType !== undefined ? { folderType } : {}),
+            ...(ebook ? { ebook } : {}),
+            ...(audiobook ? { audiobook } : {}),
           },
         ]
       : [];
@@ -441,6 +662,15 @@ export const inspectArr = async (
   };
 };
 
+export const toProwlarrApplication = (item: Json): ProwlarrApplication => ({
+  id: asNumber(item.id) ?? 0,
+  name: asString(item.name) ?? '',
+  implementation: asString(item.implementation) ?? '',
+  syncLevel: asString(item.syncLevel) ?? 'disabled',
+  baseUrl: asString(fieldValue(item, 'baseUrl')),
+  prowlarrUrl: asString(fieldValue(item, 'prowlarrUrl')),
+});
+
 /** Prowlarr: the arrs it feeds and how many indexers it has */
 export const inspectProwlarr = async (
   connection: Omit<ArrConnection, 'kind' | 'apiVersion'>,
@@ -464,14 +694,7 @@ export const inspectProwlarr = async (
     appName: asString(status.appName) ?? '',
     instanceName: asString(status.instanceName),
     version: asString(status.version),
-    applications: list(applications).map((item) => ({
-      id: asNumber(item.id) ?? 0,
-      name: asString(item.name) ?? '',
-      implementation: asString(item.implementation) ?? '',
-      syncLevel: asString(item.syncLevel) ?? 'disabled',
-      baseUrl: asString(fieldValue(item, 'baseUrl')),
-      prowlarrUrl: asString(fieldValue(item, 'prowlarrUrl')),
-    })),
+    applications: list(applications).map(toProwlarrApplication),
     indexers: {
       total: indexerList.length,
       enabled: indexerList.filter((item) => item.enable === true).length,

@@ -26,6 +26,7 @@ import { servarrKindFromName } from '@server/lib/stack/apps';
 import type {
   ArrConnection,
   ArrInspection,
+  ProwlarrApplication,
   ProwlarrInspection,
 } from '@server/lib/stack/inspect';
 import {
@@ -34,6 +35,7 @@ import {
   inspectProwlarr,
 } from '@server/lib/stack/inspect';
 import { buildOrigin } from '@server/lib/stack/network';
+import type { NzbgetExtensionRelease } from '@server/lib/stack/nzbgetExtensions';
 
 /**
  * The checks behind the "recommended" list of the stack flow. Every check
@@ -63,14 +65,20 @@ export interface CheckItem {
   label?: string;
   ok: boolean;
   value?: string | number | boolean;
+  /** For an item that is about another app: its id in the discovery */
+  appId?: string;
 }
 
 export interface CheckApp {
   kind: StackAppKind;
   name: string;
   url?: string;
+  /** Its id in the discovery the checks were run for */
+  appId?: string;
   /** A login name another app already knows, to prefill a form */
   username?: string;
+  /** The app that knows the login name */
+  knownBy?: string;
 }
 
 export interface StackCheck {
@@ -88,6 +96,7 @@ export interface ConnectedArr {
   kind: StackAppKind;
   name: string;
   url: string;
+  appId?: string;
 }
 
 const stateOf = (items: CheckItem[]): CheckState =>
@@ -99,7 +108,7 @@ const stateOf = (items: CheckItem[]): CheckState =>
         ? 'partial'
         : 'off';
 
-const isBookServer = (kind: StackAppKind): boolean =>
+export const isBookServer = (kind: StackAppKind): boolean =>
   kind === 'talearr' || kind === 'chaptarr' || kind === 'readarr';
 
 /**
@@ -162,11 +171,11 @@ export const checkFailedDownloadHandling = (
   };
 };
 
-const FAKE_DETECTOR = 'FakeDetector';
+export const FAKE_DETECTOR = 'FakeDetector';
 // NZBGet got its extension manager in 23.0
-const NZBGET_WITH_EXTENSIONS = '23.0';
+export const NZBGET_WITH_EXTENSIONS = '23.0';
 
-const hasName = (names: string[], name: string): boolean =>
+export const hasName = (names: string[], name: string): boolean =>
   names.some((entry) => entry.toLowerCase() === name.toLowerCase());
 
 export interface NzbgetFacts {
@@ -176,6 +185,8 @@ export interface NzbgetFacts {
   config: NzbgetOption[];
   /** Whether NZBGet can run the extension (false: no Python, for example) */
   runnable?: boolean;
+  /** The version that would be installed, when it is not there yet */
+  release?: NzbgetExtensionRelease;
 }
 
 /**
@@ -193,10 +204,12 @@ export const checkNzbgetFakeDetector = (
     app,
   };
 
-  if (
-    compareVersions(facts.version, NZBGET_WITH_EXTENSIONS) < 0 ||
-    !facts.extensions
-  ) {
+  const extension = facts.extensions?.find(
+    (entry) => entry.Name.toLowerCase() === FAKE_DETECTOR.toLowerCase()
+  );
+  const needed =
+    (!extension && facts.release?.minVersion) || NZBGET_WITH_EXTENSIONS;
+  if (compareVersions(facts.version, needed) < 0 || !facts.extensions) {
     return {
       ...base,
       state: 'unknown',
@@ -206,15 +219,12 @@ export const checkNzbgetFakeDetector = (
     };
   }
 
-  const extension = facts.extensions.find(
-    (entry) => entry.Name.toLowerCase() === FAKE_DETECTOR.toLowerCase()
-  );
   if (!extension) {
     return {
       ...base,
       state: 'off',
       reason: 'not_installed',
-      items: [{ key: 'installed', ok: false }],
+      items: [{ key: 'installed', ok: false, value: facts.release?.version }],
       notes: [],
     };
   }
@@ -263,7 +273,7 @@ export const checkNzbgetFakeDetector = (
   };
 };
 
-const RENAME_OPTIONS = ['ParRename', 'RarRename', 'DirectRename'];
+export const RENAME_OPTIONS = ['ParRename', 'RarRename', 'DirectRename'];
 
 /** NZBGet's own ways of giving scrambled files their names back */
 export const checkNzbgetFileNames = (
@@ -357,49 +367,67 @@ export const checkCleanuparr = (
   };
 };
 
-const prowlarrImplementation = (kind: StackAppKind): string | undefined => {
+/** The type Prowlarr knows an arr as, or undefined when it knows none */
+export const prowlarrImplementation = (
+  kind: StackAppKind
+): 'Sonarr' | 'Radarr' | 'Lidarr' | 'Readarr' | undefined => {
   switch (kind) {
     case 'sonarr':
-      return 'sonarr';
+      return 'Sonarr';
     case 'radarr':
-      return 'radarr';
+      return 'Radarr';
     case 'lidarr':
-      return 'lidarr';
+      return 'Lidarr';
     default:
       // Prowlarr knows the book servers as Readarr
-      return isBookServer(kind) ? 'readarr' : undefined;
+      return isBookServer(kind) ? 'Readarr' : undefined;
   }
+};
+
+/**
+ * The link Prowlarr has to an arr. The two apps may reach the arr by
+ * different addresses: with one arr of a kind and one link of that type it
+ * is the same one. `known` is every arr of the stack, readable or not.
+ */
+export const findProwlarrLink = <T extends ProwlarrApplication>(
+  applications: T[],
+  arr: Pick<ConnectedArr, 'kind' | 'url'>,
+  known: Pick<ConnectedArr, 'kind'>[]
+): T | undefined => {
+  const implementation = prowlarrImplementation(arr.kind);
+  const sameType = applications.filter(
+    (application) =>
+      application.implementation.toLowerCase() === implementation?.toLowerCase()
+  );
+  const sameKind = known.filter(
+    (other) => prowlarrImplementation(other.kind) === implementation
+  );
+
+  return (
+    sameType.find(
+      (application) =>
+        !!application.baseUrl && sameServiceUrl(application.baseUrl, arr.url)
+    ) ??
+    (sameKind.length === 1 && sameType.length === 1 ? sameType[0] : undefined)
+  );
 };
 
 /** Prowlarr: every connected arr is linked with full sync */
 export const checkProwlarrSync = (
   app: CheckApp,
   prowlarr: Pick<ProwlarrInspection, 'applications' | 'indexers'>,
-  arrs: ConnectedArr[]
+  arrs: ConnectedArr[],
+  known: Pick<ConnectedArr, 'kind'>[] = arrs
 ): StackCheck => {
   const items: CheckItem[] = arrs.map((arr) => {
-    const implementation = prowlarrImplementation(arr.kind);
-    const sameType = prowlarr.applications.filter(
-      (application) =>
-        application.implementation.toLowerCase() === implementation
-    );
-    const sameKind = arrs.filter(
-      (other) => prowlarrImplementation(other.kind) === implementation
-    );
-    const match =
-      sameType.find(
-        (application) =>
-          !!application.baseUrl && sameServiceUrl(application.baseUrl, arr.url)
-      ) ??
-      (sameKind.length === 1 && sameType.length === 1
-        ? sameType[0]
-        : undefined);
+    const match = findProwlarrLink(prowlarr.applications, arr, known);
 
     return {
       key: `arr:${arr.url}`,
       label: arr.name,
       ok: match?.syncLevel === 'fullSync',
       value: match?.syncLevel ?? 'not_linked',
+      ...(arr.appId ? { appId: arr.appId } : {}),
     };
   });
 
@@ -441,10 +469,39 @@ export const checkNobookendsDirectory = (
   return { ...base, state: status.enabled ? 'on' : 'off', notes };
 };
 
+/** An arr to check: one that is saved, or one a discovery found */
+export interface ArrToCheck extends ArrConnection {
+  name: string;
+  appId?: string;
+}
+
+export interface NzbgetToCheck {
+  url: string;
+  name?: string;
+  appId?: string;
+  addresses?: string[];
+  /** Without one the checks only say that a login is needed */
+  login?: { username: string; password: string };
+}
+
 export interface StackChecksInput {
-  nzbget?: { url: string; username: string; password: string };
+  /** The arrs to check (default: the ones saved in Allseerr) */
+  arrs?: ArrToCheck[];
+  /** Arrs that were found but cannot be read yet (no key) */
+  unreadArrs?: Pick<ConnectedArr, 'kind'>[];
+  /** The NZBGets to check (default: the one the arrs download with) */
+  nzbgets?: NzbgetToCheck[];
   cleanuparr?: { url: string; apiKey?: string };
-  prowlarr?: { url: string; apiKey: string };
+  prowlarr?: {
+    url: string;
+    /** Missing for one that was found but not opened yet */
+    apiKey?: string;
+    name?: string;
+    appId?: string;
+    addresses?: string[];
+  };
+  /** NZBGet's official extension list, for the version that would be installed */
+  extensionList?: () => Promise<NzbgetExtensionRelease[] | undefined>;
 }
 
 const servarrUrl = (server: DVRSettings): string =>
@@ -484,11 +541,35 @@ const failureReason = (error: unknown): string =>
     ? error.reason
     : 'unexpected';
 
+const NZBGET_CHECKS = ['nzbgetFakeDetector', 'nzbgetFileNames'] as const;
+
+/** NZBGet's checks when it could not be read, and why */
+const unreadNzbgetChecks = (app: CheckApp, reason: string): StackCheck[] =>
+  NZBGET_CHECKS.map((kind) => ({
+    id: `${kind}:${app.url ?? app.name}`,
+    kind,
+    state: 'unknown' as const,
+    reason,
+    app,
+    items: [],
+    notes: [],
+  }));
+
 const nzbgetChecks = async (
-  login: NonNullable<StackChecksInput['nzbget']>
+  nzbget: NzbgetToCheck & { login: NonNullable<NzbgetToCheck['login']> },
+  extensionList: StackChecksInput['extensionList']
 ): Promise<StackCheck[]> => {
-  const app: CheckApp = { kind: 'nzbget', name: 'NZBGet', url: login.url };
-  const api = new NzbgetAPI(login);
+  const app: CheckApp = {
+    kind: 'nzbget',
+    name: nzbget.name ?? 'NZBGet',
+    url: nzbget.url,
+    ...(nzbget.appId ? { appId: nzbget.appId } : {}),
+  };
+  const api = new NzbgetAPI({
+    url: nzbget.url,
+    addresses: nzbget.addresses,
+    ...nzbget.login,
+  });
 
   try {
     const [version, config] = await Promise.all([
@@ -497,6 +578,7 @@ const nzbgetChecks = async (
     ]);
     let extensions: NzbgetExtension[] | undefined;
     let runnable: boolean | undefined;
+    let release: NzbgetExtensionRelease | undefined;
 
     if (compareVersions(version, NZBGET_WITH_EXTENSIONS) >= 0) {
       extensions = await api.loadExtensions();
@@ -504,25 +586,55 @@ const nzbgetChecks = async (
         (extension) =>
           extension.Name.toLowerCase() === FAKE_DETECTOR.toLowerCase()
       )?.Entry;
-      runnable = entry ? await api.testExtension(entry) : undefined;
+      if (entry) {
+        runnable = await api.testExtension(entry);
+      } else {
+        release = (await extensionList?.())?.find(
+          (extension) => extension.name === FAKE_DETECTOR
+        );
+      }
     }
 
     return [
-      checkNzbgetFakeDetector(app, { version, extensions, config, runnable }),
+      checkNzbgetFakeDetector(app, {
+        version,
+        extensions,
+        config,
+        runnable,
+        release,
+      }),
       checkNzbgetFileNames(app, config),
     ];
   } catch (e) {
-    const reason = failureReason(e);
-    return (['nzbgetFakeDetector', 'nzbgetFileNames'] as const).map((kind) => ({
-      id: `${kind}:${login.url}`,
-      kind,
-      state: 'unknown' as const,
-      reason,
-      app,
-      items: [],
-      notes: [],
-    }));
+    return unreadNzbgetChecks(app, failureReason(e));
   }
+};
+
+/** The NZBGet an arr downloads with, as that arr knows it */
+const nzbgetOf = (
+  arrName: string,
+  inspection: Pick<ArrInspection, 'downloadClients'>
+): CheckApp | undefined => {
+  const client = inspection.downloadClients.find(
+    (entry) => entry.implementation.toLowerCase() === 'nzbget'
+  );
+  if (!client?.host) {
+    return undefined;
+  }
+  // The arr takes a URL base with or without its slashes
+  const urlBase = (client.urlBase ?? '').replace(/^\/+|\/+$/g, '');
+
+  return {
+    kind: 'nzbget',
+    name: client.name || 'NZBGet',
+    url: `${buildOrigin(
+      client.useSsl ? 'https' : 'http',
+      client.host,
+      client.port ?? 6789
+    )}${urlBase ? `/${urlBase}` : ''}`,
+    username: client.username,
+    knownBy: client.username ? arrName : undefined,
+  };
 };
 
 const CLEANUPARR_TYPES: CleanuparrArrType[] = [
@@ -580,77 +692,141 @@ const cleanuparrCheck = async (
   }
 };
 
-/**
- * Runs every check: the saved arrs always, and NZBGet, Cleanuparr and
- * Prowlarr when their address and login are given. Those logins are used
- * for this run and not saved.
- */
-export const runStackChecks = async (
-  input: StackChecksInput = {}
-): Promise<{ arrs: ConnectedArr[]; checks: StackCheck[] }> => {
-  const checks: StackCheck[] = [];
-  const arrs: ConnectedArr[] = [];
-  let nzbgetSeen: CheckApp | undefined;
+const prowlarrCheck = async (
+  prowlarr: StackChecksInput['prowlarr'],
+  arrs: ConnectedArr[],
+  unreadArrs: StackChecksInput['unreadArrs'] = []
+): Promise<StackCheck> => {
+  const unknown = (reason: string, app?: CheckApp): StackCheck => ({
+    id: app ? `prowlarrSync:${app.url}` : 'prowlarrSync',
+    kind: 'prowlarrSync',
+    state: 'unknown',
+    reason,
+    app,
+    items: [],
+    notes: [],
+  });
+  if (!prowlarr) {
+    return unknown('address_needed');
+  }
 
-  for (const connection of savedArrConnections()) {
-    const app: CheckApp = {
-      kind: connection.kind,
-      name: connection.name,
-      url: connection.url,
+  const app: CheckApp = {
+    kind: 'prowlarr',
+    name: prowlarr.name ?? 'Prowlarr',
+    url: prowlarr.url,
+    ...(prowlarr.appId ? { appId: prowlarr.appId } : {}),
+  };
+  if (!prowlarr.apiKey) {
+    return unknown('key_needed', app);
+  }
+
+  try {
+    return checkProwlarrSync(
+      app,
+      await inspectProwlarr({
+        url: prowlarr.url,
+        apiKey: prowlarr.apiKey,
+        addresses: prowlarr.addresses,
+      }),
+      arrs,
+      [...arrs, ...unreadArrs]
+    );
+  } catch (e) {
+    return unknown(failureReason(e), app);
+  }
+};
+
+const arrChecks = async (
+  arr: ArrToCheck
+): Promise<{ arr: ConnectedArr; check: StackCheck; nzbget?: CheckApp }> => {
+  const app: CheckApp = {
+    kind: arr.kind,
+    name: arr.name,
+    url: arr.url,
+    ...(arr.appId ? { appId: arr.appId } : {}),
+  };
+  const connected = (): ConnectedArr => ({
+    kind: app.kind,
+    name: app.name,
+    url: arr.url,
+    ...(arr.appId ? { appId: arr.appId } : {}),
+  });
+
+  try {
+    const inspection = await inspectArr(arr);
+    app.kind = servarrKindFromName(inspection.appName) ?? arr.kind;
+    return {
+      arr: connected(),
+      check: checkFailedDownloadHandling(app, inspection),
+      nzbget: nzbgetOf(arr.name, inspection),
     };
-
-    try {
-      const inspection = await inspectArr(connection);
-      app.kind = servarrKindFromName(inspection.appName) ?? connection.kind;
-      arrs.push({ kind: app.kind, name: app.name, url: connection.url });
-      checks.push(checkFailedDownloadHandling(app, inspection));
-
-      const nzbget = inspection.downloadClients.find(
-        (client) => client.implementation.toLowerCase() === 'nzbget'
-      );
-      if (nzbget?.host && !nzbgetSeen) {
-        // The arr takes a URL base with or without its slashes
-        const urlBase = (nzbget.urlBase ?? '').replace(/^\/+|\/+$/g, '');
-        nzbgetSeen = {
-          kind: 'nzbget',
-          name: nzbget.name || 'NZBGet',
-          url: `${buildOrigin(
-            nzbget.useSsl ? 'https' : 'http',
-            nzbget.host,
-            nzbget.port ?? 6789
-          )}${urlBase ? `/${urlBase}` : ''}`,
-          username: nzbget.username,
-        };
-      }
-    } catch (e) {
-      arrs.push({ kind: app.kind, name: app.name, url: connection.url });
-      checks.push({
-        id: `failedDownloadHandling:${connection.url}`,
+  } catch (e) {
+    return {
+      arr: connected(),
+      check: {
+        id: `failedDownloadHandling:${arr.url}`,
         kind: 'failedDownloadHandling',
         state: 'unknown',
         reason: failureReason(e),
         app,
         items: [],
         notes: [],
-      });
-    }
+      },
+    };
   }
+};
 
-  if (input.nzbget) {
-    checks.push(...(await nzbgetChecks(input.nzbget)));
-  } else if (nzbgetSeen) {
-    // An arr knows where NZBGet is and its user name, never its password
-    for (const kind of ['nzbgetFakeDetector', 'nzbgetFileNames'] as const) {
-      checks.push({
-        id: `${kind}:${nzbgetSeen.url}`,
-        kind,
-        state: 'unknown',
-        reason: 'login_needed',
-        app: nzbgetSeen,
-        items: [],
-        notes: [],
-      });
+/**
+ * Runs every check: for the arrs that are saved, or for the apps a discovery
+ * found when they are given. A login is used for this run and not saved.
+ */
+export const runStackChecks = async (
+  input: StackChecksInput = {}
+): Promise<{ arrs: ConnectedArr[]; checks: StackCheck[] }> => {
+  const read = await Promise.all(
+    (input.arrs ?? savedArrConnections()).map(arrChecks)
+  );
+  const arrs = read.map((entry) => entry.arr);
+  const checks = read.map((entry) => entry.check);
+  const nzbgetsInUse = read.flatMap((entry) => entry.nzbget ?? []);
+
+  if (input.nzbgets) {
+    for (const nzbget of input.nzbgets) {
+      if (nzbget.login) {
+        checks.push(
+          ...(await nzbgetChecks(
+            { ...nzbget, login: nzbget.login },
+            input.extensionList
+          ))
+        );
+        continue;
+      }
+      // An arr knows NZBGet's user name, never its password. It may reach it
+      // by another address: with one NZBGet everywhere it is the same one.
+      const addresses = new Set(nzbgetsInUse.map((entry) => entry.url));
+      const same =
+        nzbgetsInUse.find(
+          (entry) => !!entry.url && sameServiceUrl(entry.url, nzbget.url)
+        ) ??
+        (input.nzbgets.length === 1 && addresses.size === 1
+          ? nzbgetsInUse[0]
+          : undefined);
+      checks.push(
+        ...unreadNzbgetChecks(
+          {
+            kind: 'nzbget',
+            name: nzbget.name ?? 'NZBGet',
+            url: nzbget.url,
+            ...(nzbget.appId ? { appId: nzbget.appId } : {}),
+            username: same?.username,
+            knownBy: same?.knownBy,
+          },
+          'login_needed'
+        )
+      );
     }
+  } else if (nzbgetsInUse.length > 0) {
+    checks.push(...unreadNzbgetChecks(nzbgetsInUse[0], 'login_needed'));
   }
 
   checks.push(
@@ -658,7 +834,7 @@ export const runStackChecks = async (
       ? await cleanuparrCheck(
           input.cleanuparr,
           arrs,
-          !!input.nzbget || !!nzbgetSeen
+          !!input.nzbgets?.length || nzbgetsInUse.length > 0
         )
       : {
           id: 'cleanuparr',
@@ -670,37 +846,7 @@ export const runStackChecks = async (
         }
   );
 
-  if (input.prowlarr) {
-    const app: CheckApp = {
-      kind: 'prowlarr',
-      name: 'Prowlarr',
-      url: input.prowlarr.url,
-    };
-    try {
-      checks.push(
-        checkProwlarrSync(app, await inspectProwlarr(input.prowlarr), arrs)
-      );
-    } catch (e) {
-      checks.push({
-        id: `prowlarrSync:${input.prowlarr.url}`,
-        kind: 'prowlarrSync',
-        state: 'unknown',
-        reason: failureReason(e),
-        app,
-        items: [],
-        notes: [],
-      });
-    }
-  } else {
-    checks.push({
-      id: 'prowlarrSync',
-      kind: 'prowlarrSync',
-      state: 'unknown',
-      reason: 'address_needed',
-      items: [],
-      notes: [],
-    });
-  }
+  checks.push(await prowlarrCheck(input.prowlarr, arrs, input.unreadArrs));
 
   checks.push(
     checkNobookendsDirectory(

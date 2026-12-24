@@ -12,6 +12,9 @@ import { runDirectoryJob } from '@server/lib/nobookendsDirectory';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import { Permission } from '@server/lib/permissions';
 import { defaultPlexDefaultAccess, getSettings } from '@server/lib/settings';
+import { getStackApplyRun, startStackApply } from '@server/lib/stack/apply';
+import { discoverStack } from '@server/lib/stack/discovery';
+import { undoStackChange } from '@server/lib/stack/undo';
 import { sendUsernameChanged } from '@server/lib/userAccess/rename';
 import { checkUser, isAuthenticated } from '@server/middleware/auth';
 import authRoutes from '@server/routes/auth';
@@ -19,6 +22,7 @@ import { nobookendsDirectoryCheck } from '@server/routes/nobookends';
 import userAccessSettingsRoutes from '@server/routes/settings/userAccess';
 import { setupTestDb } from '@server/test/db';
 import { startFakeDirectory } from '@server/test/fakeApps';
+import { settleBackgroundTasks } from '@server/utils/backgroundTasks';
 import type { Express } from 'express';
 import express from 'express';
 import session from 'express-session';
@@ -410,6 +414,50 @@ describe('NoBookEnds directory listing', () => {
       'This Plex account owns no Plex Media Server.'
     );
     assert.equal(res.body.lastResult.registered, null);
+  });
+
+  it('is turned on by the stack flow, and off by its undo', async () => {
+    const settings = getSettings();
+    const turnOn = async (applicationUrl: string) => {
+      settings.main.applicationUrl = applicationUrl;
+      const { id } = await discoverStack({
+        catalog: [],
+        docker: null,
+        hosts: [],
+      });
+      startStackApply(id, [{ kind: 'nobookendsDirectory' }]);
+      await settleBackgroundTasks();
+      const step = getStackApplyRun()?.steps[0];
+      assert.ok(step);
+      return step;
+    };
+
+    const without = await turnOn('');
+    assert.equal(without.state, 'failed');
+    assert.equal(without.reason, 'application_url_missing');
+    assert.equal(without.change, undefined);
+    assert.equal(settings.userAccess.nobookendsDirectory, false);
+
+    const listed = await turnOn(allseerrUrl);
+    assert.equal(listed.state, 'done');
+    assert.equal(directory.servers.size, 1);
+    assert.equal((await turnOn(allseerrUrl)).state, 'already');
+
+    const undone = await undoStackChange(listed.change?.id ?? '');
+    assert.equal(undone.state, 'undone');
+    assert.equal(directory.servers.size, 0);
+    assert.equal(settings.userAccess.nobookendsDirectory, false);
+
+    // On, and the daily job tries again: worth saying, and to be undone
+    directory.refuseWith('This Plex account owns no Plex Media Server.');
+    const refused = await turnOn(allseerrUrl);
+    assert.equal(refused.state, 'failed');
+    assert.equal(refused.reason, 'directory_failed');
+    assert.match(refused.detail ?? '', /owns no Plex Media Server/);
+    assert.equal(refused.change?.state, 'applied');
+    assert.equal(settings.userAccess.nobookendsDirectory, true);
+    await undoStackChange(refused.change?.id ?? '');
+    assert.equal(settings.userAccess.nobookendsDirectory, false);
   });
 
   it('cannot be turned on without the Application URL or Plex', async () => {

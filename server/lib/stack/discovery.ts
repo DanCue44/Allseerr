@@ -57,6 +57,8 @@ export interface DiscoveredApp {
   id: string;
   kind: StackAppKind;
   label: string;
+  /** What to call it: its label, told apart when there are two of a kind */
+  name: string;
   family: StackAppFamily;
   url: string;
   version?: string;
@@ -140,15 +142,26 @@ const PROBES_AT_ONCE = 8;
 const SESSION_LIFETIME = 15 * 60 * 1000;
 const SESSIONS_KEPT = 5;
 
+/** An app of a recent discovery, as it is kept on the server */
+export interface DiscoveredEntry {
+  id: string;
+  /** What the page calls it, told apart from others of its kind */
+  name: string;
+  /** The same without what tells it apart: the name to save it under */
+  ownName: string;
+  app: ProbedApp;
+  saved?: DiscoveredApp['saved'];
+}
+
 /** Results of recent discoveries, keys included, kept on the server only */
 const sessions = new Map<
   string,
-  { createdAt: number; apps: Map<string, ProbedApp> }
+  { usedAt: number; apps: Map<string, DiscoveredEntry> }
 >();
 
 const pruneSessions = (now = Date.now()) => {
   for (const [id, session] of sessions) {
-    if (now - session.createdAt > SESSION_LIFETIME) {
+    if (now - session.usedAt > SESSION_LIFETIME) {
       sessions.delete(id);
     }
   }
@@ -161,14 +174,26 @@ const pruneSessions = (now = Date.now()) => {
   }
 };
 
+/**
+ * The apps a recent discovery found, with their keys. Every use keeps the
+ * discovery for another 15 minutes. Undefined once it has expired.
+ */
+export const getDiscovery = (
+  discoveryId: string
+): Map<string, DiscoveredEntry> | undefined => {
+  pruneSessions();
+  const session = sessions.get(discoveryId);
+  if (session) {
+    session.usedAt = Date.now();
+  }
+  return session?.apps;
+};
+
 /** An app found by a recent discovery, with its key when one was found */
 export const getDiscoveredApp = (
   discoveryId: string,
   appId: string
-): ProbedApp | undefined => {
-  pruneSessions();
-  return sessions.get(discoveryId)?.apps.get(appId);
-};
+): ProbedApp | undefined => getDiscovery(discoveryId)?.get(appId)?.app;
 
 export const clearDiscoverySessions = (): void => sessions.clear();
 
@@ -464,7 +489,38 @@ const chainCandidates = async (
   return candidates;
 };
 
-const toPublic = (id: string, found: Found): DiscoveredApp => {
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** "Sonarr", or "Sonarr 4K" when it was given a name of its own */
+const ownNameOf = ({ app }: Found): string => {
+  const own = app.instanceName?.trim();
+  if (!own || same(own, app.label)) {
+    return app.label;
+  }
+  return own.toLowerCase().includes(app.label.toLowerCase())
+    ? own
+    : `${app.label} (${own})`;
+};
+
+/**
+ * What each app is called on the page. Two that would read the same are told
+ * apart by the name they are saved under or by their address.
+ */
+const nameApps = (found: Found[]): string[] => {
+  const names = found.map(ownNameOf);
+
+  return names.map((name, index) => {
+    if (names.filter((other) => same(other, name)).length === 1) {
+      return name;
+    }
+    const { app, saved } = found[index];
+    return saved && !same(saved.name, name)
+      ? `${name} (${saved.name})`
+      : `${name} (${app.url.replace(/^https?:\/\//, '')})`;
+  });
+};
+
+const toPublic = (id: string, name: string, found: Found): DiscoveredApp => {
   const { app } = found;
   const state: DiscoveredState = found.saved
     ? 'connected'
@@ -480,6 +536,7 @@ const toPublic = (id: string, found: Found): DiscoveredApp => {
     id,
     kind: app.kind,
     label: app.label,
+    name,
     family: app.family,
     url: app.url,
     version: app.version,
@@ -739,14 +796,21 @@ export const discoverStack = async (
   }
 
   const id = randomUUID();
-  const apps = new Map<string, ProbedApp>();
+  const names = nameApps(merged);
+  const apps = new Map<string, DiscoveredEntry>();
   const result: DiscoveredApp[] = merged.map((entry, index) => {
     const appId = `${entry.app.kind}-${index + 1}`;
-    apps.set(appId, entry.app);
-    return toPublic(appId, entry);
+    apps.set(appId, {
+      id: appId,
+      name: names[index],
+      ownName: ownNameOf(entry),
+      app: entry.app,
+      saved: entry.saved,
+    });
+    return toPublic(appId, names[index], entry);
   });
 
-  sessions.set(id, { createdAt: Date.now(), apps });
+  sessions.set(id, { usedAt: Date.now(), apps });
   pruneSessions();
 
   return { id, apps: result, searched, rejected };

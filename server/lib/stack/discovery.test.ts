@@ -318,6 +318,7 @@ describe('discoverStack', () => {
       id: 'radarr-1',
       kind: 'radarr',
       label: 'Radarr',
+      name: 'Radarr',
       family: 'servarr',
       url: radarr.url,
       version: '5.14.0.9383',

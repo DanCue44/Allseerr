@@ -47,6 +47,8 @@ export interface ProbedApp {
   access: ProbeAccess;
   /** Only ever kept on the server */
   apiKey?: string;
+  /** NZBGet's login, once the admin gave it and it worked. Server only. */
+  login?: { username: string; password: string };
   /**
    * The addresses the host name stood for when it was checked to be local.
    * Later calls to an app Allseerr found by itself go to these and nowhere

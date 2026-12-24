@@ -1478,7 +1478,7 @@ components:
       properties:
         id:
           type: string
-          description: Names this discovery in later calls. Kept for 15 minutes.
+          description: Names this discovery in later calls. Kept until 15 minutes after it was last used.
         apps:
           type: array
           items:
@@ -1503,6 +1503,10 @@ components:
               label:
                 type: string
                 example: 'Sonarr'
+              name:
+                type: string
+                description: What the app is called, with the name or address that tells it apart when two are called the same
+                example: 'Sonarr 4K'
               family:
                 type: string
                 enum: [servarr, nzbget, sabnzbd, cleanuparr]
@@ -1592,6 +1596,13 @@ components:
               type: string
             username:
               type: string
+              description: NZBGet's user name, when an arr that uses it knows it
+            knownBy:
+              type: string
+              description: The arr the user name comes from
+            appId:
+              type: string
+              description: The app's id in the discovery the checks ran for
         items:
           type: array
           items:
@@ -1608,10 +1619,128 @@ components:
                   - type: string
                   - type: number
                   - type: boolean
+              appId:
+                type: string
+                description: The id in the discovery of the app the item is about
         notes:
           type: array
           items:
             type: string
+    StackChangeApp:
+      type: object
+      properties:
+        kind:
+          type: string
+          example: prowlarr
+        name:
+          type: string
+          example: Prowlarr
+        url:
+          type: string
+          example: 'http://prowlarr:9696'
+    StackChange:
+      type: object
+      description: One change the stack flow made, and can put back
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - connect
+            - prowlarrLink
+            - prowlarrFullSync
+            - failedDownloadHandling
+            - nzbgetFakeDetector
+            - nzbgetFileNames
+            - nobookendsDirectory
+        app:
+          description: The app the change was made in
+          allOf:
+            - $ref: '#/components/schemas/StackChangeApp'
+        target:
+          description: The app the change is about, when that is another one
+          allOf:
+            - $ref: '#/components/schemas/StackChangeApp'
+        values:
+          type: array
+          description: The settings that were changed. Never a key or password.
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+                example: syncLevel
+              label:
+                type: string
+              before:
+                description: A string, number or boolean; null when it was not set
+              after:
+                description: A string, number or boolean
+        state:
+          type: string
+          description: '`pending` when the app never confirmed the change, so it may be half made'
+          enum: [pending, applied, undone]
+        createdAt:
+          type: string
+          format: date-time
+        undoneAt:
+          type: string
+          format: date-time
+        by:
+          type: object
+          properties:
+            id:
+              type: number
+            name:
+              type: string
+    StackApplyRun:
+      type: object
+      properties:
+        id:
+          type: string
+        running:
+          type: boolean
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                example: prowlarrLink
+              appId:
+                type: string
+              targetId:
+                type: string
+              app:
+                $ref: '#/components/schemas/StackChangeApp'
+              target:
+                $ref: '#/components/schemas/StackChangeApp'
+              state:
+                type: string
+                description: '`already` when it was set like this before, so nothing was changed'
+                enum: [waiting, running, done, already, failed]
+              reason:
+                type: string
+                description: Why it failed, for example `unreachable`, `refused` or `no_root_folder`
+              detail:
+                type: string
+                description: The app's own words, when it refused
+              notes:
+                type: array
+                items:
+                  type: string
+              change:
+                description: What was changed. With `failed`, what was changed before it failed.
+                allOf:
+                  - $ref: '#/components/schemas/StackChange'
     NoBookEndsSyncSettings:
       type: object
       properties:
@@ -7679,7 +7808,7 @@ paths:
   /settings/stack/inspect:
     post:
       summary: Read how a found app is set up
-      description: The connection test of the stack flow. Reads an app a discovery found (its root folders, quality and metadata profiles, tags, download clients, failed download settings and health messages, or for Prowlarr the apps it feeds and its indexer count) and answers with the defaults Allseerr would pick. Passwords and keys held by the app are never returned. With `apiKey`, a key the admin pasted is checked first and kept with the discovery.
+      description: The connection test of the stack flow. Reads an app a discovery found (its root folders, quality and metadata profiles, tags, download clients, failed download settings and health messages, or for Prowlarr the apps it feeds and its indexer count) and answers with the defaults Allseerr would pick. Passwords and keys held by the app are never returned. With `apiKey`, a key the admin pasted is checked first and kept with the discovery. For NZBGet, `username` and `password` are checked and kept the same way.
       tags:
         - settings
       requestBody:
@@ -7696,6 +7825,10 @@ paths:
                   example: 'sonarr-1'
                 apiKey:
                   type: string
+                username:
+                  type: string
+                password:
+                  type: string
               required:
                 - discoveryId
                 - appId
@@ -7708,7 +7841,7 @@ paths:
                 type: object
                 additionalProperties: true
         '400':
-          description: The app needs its API key, did not accept the key, or is not an app this step reads
+          description: The app needs its API key or password, did not accept it, or is not an app this step reads
         '404':
           description: The discovery has expired
         '502':
@@ -7716,7 +7849,7 @@ paths:
   /settings/stack/checks:
     post:
       summary: Run the recommended setting checks
-      description: Read-only checks behind the recommended list. Always checks Failed Download Handling in every saved arr and the NoBookEnds directory. With `nzbget`, checks the FakeDetector extension and NZBGet's file name options; with `cleanuparr`, that it watches every saved arr and its queue cleaner is on; with `prowlarr`, that every saved arr is linked with full sync. The logins in the body are used for this run and are not saved. Each check answers `on`, `partial`, `off`, `unknown` (with a `reason`) or `not_applicable`.
+      description: Read-only checks behind the recommended list. With `discoveryId`, for every app that discovery found, whether it is saved in Allseerr yet or not. Without it, checks Failed Download Handling in every saved arr and the NoBookEnds directory. With `nzbget`, checks the FakeDetector extension and NZBGet's file name options; with `cleanuparr`, that it watches every saved arr and its queue cleaner is on; with `prowlarr`, that every arr is linked with full sync. The logins in the body are used for this run and are not saved. Each check answers `on`, `partial`, `off`, `unknown` (with a `reason`) or `not_applicable`.
       tags:
         - settings
       requestBody:
@@ -7726,6 +7859,8 @@ paths:
             schema:
               type: object
               properties:
+                discoveryId:
+                  type: string
                 nzbget:
                   type: object
                   properties:
@@ -7746,16 +7881,11 @@ paths:
                       type: string
                 prowlarr:
                   type: object
-                  description: An address and key, or a Prowlarr a discovery found (`discoveryId` and `appId`).
                   properties:
                     url:
                       type: string
                       example: 'http://prowlarr:9696'
                     apiKey:
-                      type: string
-                    discoveryId:
-                      type: string
-                    appId:
                       type: string
       responses:
         '200':
@@ -7782,6 +7912,180 @@ paths:
                       $ref: '#/components/schemas/StackCheck'
         '400':
           description: An address or login in the body is missing or not an http or https address
+        '404':
+          description: The discovery has expired
+  /settings/stack/apply:
+    get:
+      summary: How the last list of changes went
+      description: How far the list that is being worked on has come, or how the last one went since Allseerr was started. Without one, `steps` is empty.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackApplyRun'
+    post:
+      summary: Connect apps and turn on extras
+      description: |
+        Does what is in `items` and nothing else, in the background, one after the other. A list with an entry that makes no sense is refused as a whole. An entry that fails does not stop the others. Every change is written down before it is made, with how to put it back.
+
+        `connect` saves an app the way Settings > Services does. `prowlarrLink` adds the app in `targetId` to the Prowlarr in `appId`, `prowlarrFullSync` sets a link that is there to full sync. `failedDownloadHandling` turns on Failed Download Handling in an arr and its download clients. `nzbgetFakeDetector` and `nzbgetFileNames` change NZBGet, which restarts itself once and keeps its queue. `nobookendsDirectory` lists this server in the NoBookEnds directory.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                discoveryId:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - connect
+                          - prowlarrLink
+                          - prowlarrFullSync
+                          - failedDownloadHandling
+                          - nzbgetFakeDetector
+                          - nzbgetFileNames
+                          - nobookendsDirectory
+                      appId:
+                        type: string
+                        description: The app to change, by its id in the discovery
+                        example: 'sonarr-1'
+                      targetId:
+                        type: string
+                        description: For Prowlarr, the app the link is about
+                      choices:
+                        type: object
+                        description: For `connect`, what was picked instead of the suggestion
+                        properties:
+                          rootFolder:
+                            type: string
+                            nullable: true
+                            description: For a book server the ebook folder; null leaves ebooks out
+                          profileId:
+                            type: number
+                          metadataProfileId:
+                            type: number
+                          is4k:
+                            type: boolean
+                          audiobookRootFolder:
+                            type: string
+                            nullable: true
+                            description: null leaves audiobooks out
+                          audiobookProfileId:
+                            type: number
+                          audiobookMetadataProfileId:
+                            type: number
+                      appUrl:
+                        type: string
+                        description: For `prowlarrLink`, the app's address as Prowlarr reaches it
+                        example: 'http://sonarr:8989'
+                      prowlarrUrl:
+                        type: string
+                        description: For `prowlarrLink`, Prowlarr's address as the app reaches it
+                        example: 'http://prowlarr:9696'
+                    required:
+                      - kind
+              required:
+                - discoveryId
+                - items
+      responses:
+        '202':
+          description: Started. Ask for the progress with GET.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackApplyRun'
+        '400':
+          description: An entry makes no sense, or its app still needs a key or password. Nothing was changed.
+        '404':
+          description: The discovery has expired. Nothing was changed.
+        '409':
+          description: Another list or an undo is still being worked on
+  /settings/stack/changes:
+    get:
+      summary: Everything the stack flow changed
+      description: Newest first. Kept in the config folder, so it is there after a restart.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StackChange'
+  /settings/stack/changes/{changeId}/undo:
+    post:
+      summary: Put one change back
+      description: Puts back only what Allseerr set. A setting that was changed again since is left as it is and named in `notes`. An app's login is in memory for an hour after the change; after that, `reason` is `login_needed` for an app that is not saved in Allseerr, and the login goes in the body.
+      tags:
+        - settings
+      parameters:
+        - in: path
+          name: changeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apiKey:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [undone, failed]
+                  reason:
+                    type: string
+                    description: Why it failed, for example `login_needed`, `unauthorized` or `unreachable`
+                  detail:
+                    type: string
+                  notes:
+                    type: array
+                    description: For example `changed_since`, `already_gone`, `indexers_left` or `extension_left`
+                    items:
+                      type: string
+                  change:
+                    $ref: '#/components/schemas/StackChange'
+        '404':
+          description: No such change
+        '409':
+          description: A list or another undo is still being worked on
   /nbe-sync/{path}:
     get:
       summary: NoBookEnds Sync reader API, through Allseerr
