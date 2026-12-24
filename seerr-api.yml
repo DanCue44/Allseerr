@@ -1473,6 +1473,145 @@ components:
           enum: [us, ca, uk, au, fr, de, jp, it, in, es]
           description: Audible region authors are matched in. us when unset.
           example: us
+    StackDiscovery:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Names this discovery in later calls. Kept for 15 minutes.
+        apps:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: 'sonarr-1'
+              kind:
+                type: string
+                enum:
+                  - sonarr
+                  - radarr
+                  - lidarr
+                  - prowlarr
+                  - talearr
+                  - chaptarr
+                  - readarr
+                  - nzbget
+                  - sabnzbd
+                  - cleanuparr
+              label:
+                type: string
+                example: 'Sonarr'
+              family:
+                type: string
+                enum: [servarr, nzbget, sabnzbd, cleanuparr]
+              url:
+                type: string
+                example: 'http://sonarr:8989'
+              version:
+                type: string
+              instanceName:
+                type: string
+              state:
+                type: string
+                description: '`connected` is saved in Allseerr already, `ready` was found with its key, `open` needs no key, `needs_key` needs its API key pasted, `needs_login` needs a user name and password.'
+                enum: [connected, ready, open, needs_key, needs_login]
+              keySource:
+                type: string
+                enum: [saved, app]
+              keyHint:
+                type: string
+                description: The last four characters of the key. The key itself is never returned.
+              foundBy:
+                type: array
+                items:
+                  type: string
+                  enum: [saved, docker, name, host, chain, typed]
+              saved:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    enum: [radarr, sonarr, lidarr, chaptarr]
+                  name:
+                    type: string
+              reachable:
+                type: boolean
+        searched:
+          type: object
+          properties:
+            docker:
+              type: string
+              enum: [used, not_mounted, no_permission, no_answer]
+            names:
+              type: array
+              items:
+                type: string
+            hosts:
+              type: array
+              items:
+                type: string
+            ports:
+              type: array
+              items:
+                type: number
+        rejected:
+          type: array
+          description: Typed addresses that are not http or https addresses
+          items:
+            type: string
+    StackCheck:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - failedDownloadHandling
+            - nzbgetFakeDetector
+            - nzbgetFileNames
+            - cleanuparr
+            - prowlarrSync
+            - nobookendsDirectory
+        state:
+          type: string
+          enum: [on, partial, off, unknown, not_applicable]
+        reason:
+          type: string
+          description: Why the state is `unknown`, `off` or `not_applicable`, for example `login_needed`, `not_installed` or `nzbget_too_old`
+        app:
+          type: object
+          properties:
+            kind:
+              type: string
+            name:
+              type: string
+            url:
+              type: string
+            username:
+              type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              ok:
+                type: boolean
+              value:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+        notes:
+          type: array
+          items:
+            type: string
     NoBookEndsSyncSettings:
       type: object
       properties:
@@ -7432,6 +7571,217 @@ paths:
       responses:
         '204':
           description: Closed
+  /settings/stack/environment:
+    get:
+      summary: What stack discovery can use
+      description: Says whether Docker's socket is mounted, whether Allseerr runs in a container (and that container's default gateway, which on a bridge network is the Docker host), the arrs already saved, and the apps, names and ports discovery looks for. Looks for nothing itself.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  docker:
+                    type: string
+                    enum: [available, no_permission, not_mounted]
+                  inContainer:
+                    type: boolean
+                  gateway:
+                    type: string
+                    nullable: true
+                    example: '172.18.0.1'
+                  connected:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                  looksFor:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        label:
+                          type: string
+                        port:
+                          type: number
+                        names:
+                          type: array
+                          items:
+                            type: string
+  /settings/stack/discover:
+    post:
+      summary: Look for the apps of the media stack
+      description: |
+        Looks for Sonarr, Radarr, Lidarr, Prowlarr, Talearr, Chaptarr, Readarr, NZBGet, SABnzbd and Cleanuparr without any address being typed: the apps already saved, Docker when its socket is mounted, the usual container names on Allseerr's Docker network, the usual ports on the Docker host, the addresses connected apps hold of each other, and any address in `addresses`. Only a fixed list of names and ports is tried, and only local addresses unless the address was typed. Nothing is changed in any app.
+
+        A Servarr app that does not ask local addresses for a login hands over its API key; such a key stays on the server with the discovery (15 minutes) and the answer carries only `keyHint`, its last four characters.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                addresses:
+                  type: array
+                  description: Addresses typed by the admin. A host with no port is tried on every known port.
+                  items:
+                    type: string
+                  example: ['192.168.1.20', 'http://sonarr.lan:8989/sonarr']
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDiscovery'
+  /settings/stack/probe:
+    post:
+      summary: Check one typed address
+      description: Checks a single address the admin typed and answers like the discovery, with only what was found there.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                address:
+                  type: string
+                  example: 'sonarr:8989'
+              required:
+                - address
+      responses:
+        '200':
+          description: What was found at the address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDiscovery'
+        '400':
+          description: Not an http or https address
+  /settings/stack/inspect:
+    post:
+      summary: Read how a found app is set up
+      description: The connection test of the stack flow. Reads an app a discovery found (its root folders, quality and metadata profiles, tags, download clients, failed download settings and health messages, or for Prowlarr the apps it feeds and its indexer count) and answers with the defaults Allseerr would pick. Passwords and keys held by the app are never returned. With `apiKey`, a key the admin pasted is checked first and kept with the discovery.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                discoveryId:
+                  type: string
+                appId:
+                  type: string
+                  example: 'sonarr-1'
+                apiKey:
+                  type: string
+              required:
+                - discoveryId
+                - appId
+      responses:
+        '200':
+          description: The app's settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: The app needs its API key, did not accept the key, or is not an app this step reads
+        '404':
+          description: The discovery has expired
+        '502':
+          description: The app did not answer
+  /settings/stack/checks:
+    post:
+      summary: Run the recommended setting checks
+      description: Read-only checks behind the recommended list. Always checks Failed Download Handling in every saved arr and the NoBookEnds directory. With `nzbget`, checks the FakeDetector extension and NZBGet's file name options; with `cleanuparr`, that it watches every saved arr and its queue cleaner is on; with `prowlarr`, that every saved arr is linked with full sync. The logins in the body are used for this run and are not saved. Each check answers `on`, `partial`, `off`, `unknown` (with a `reason`) or `not_applicable`.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nzbget:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://nzbget:6789'
+                    username:
+                      type: string
+                    password:
+                      type: string
+                cleanuparr:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://cleanuparr:11011'
+                    apiKey:
+                      type: string
+                prowlarr:
+                  type: object
+                  description: An address and key, or a Prowlarr a discovery found (`discoveryId` and `appId`).
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://prowlarr:9696'
+                    apiKey:
+                      type: string
+                    discoveryId:
+                      type: string
+                    appId:
+                      type: string
+      responses:
+        '200':
+          description: The checks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  arrs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                  checks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StackCheck'
+        '400':
+          description: An address or login in the body is missing or not an http or https address
   /nbe-sync/{path}:
     get:
       summary: NoBookEnds Sync reader API, through Allseerr

@@ -132,6 +132,14 @@ describe('seerr-api.yml', () => {
     app.post('/api/v1/settings/nobookends-sync/backfill', (_req, res) => {
       res.status(200).json({ total: 0, accepted: 0, rejected: 0, failed: 0 });
     });
+    app.get('/api/v1/settings/stack/environment', (_req, res) => {
+      res.status(200).json({});
+    });
+    for (const route of ['discover', 'probe', 'inspect', 'checks']) {
+      app.post(`/api/v1/settings/stack/${route}`, (_req, res) => {
+        res.status(200).json({});
+      });
+    }
     app.get('/api/v1/book/:bookId/recordings', (_req, res) => {
       res.status(200).json({ supported: false, reason: 'service' });
     });
@@ -575,6 +583,82 @@ describe('seerr-api.yml', () => {
       '/api/v1/settings/nobookends-sync/backfill'
     );
     assert.strictEqual(backfillSync.status, 200, backfillSync.body.message);
+
+    const stackEnvironment = await request(app).get(
+      '/api/v1/settings/stack/environment'
+    );
+    assert.strictEqual(
+      stackEnvironment.status,
+      200,
+      stackEnvironment.body.message
+    );
+
+    // Looking for apps needs no body at all
+    const stackDiscover = await request(app).post(
+      '/api/v1/settings/stack/discover'
+    );
+    assert.strictEqual(stackDiscover.status, 200, stackDiscover.body.message);
+
+    const stackDiscoverTyped = await request(app)
+      .post('/api/v1/settings/stack/discover')
+      .send({ addresses: ['192.168.1.20', 'http://sonarr.lan:8989/sonarr'] });
+    assert.strictEqual(
+      stackDiscoverTyped.status,
+      200,
+      stackDiscoverTyped.body.message
+    );
+
+    const badStackDiscover = await request(app)
+      .post('/api/v1/settings/stack/discover')
+      .send({ addresses: 'sonarr:8989' });
+    assert.strictEqual(badStackDiscover.status, 400);
+
+    const stackProbe = await request(app)
+      .post('/api/v1/settings/stack/probe')
+      .send({ address: 'sonarr:8989' });
+    assert.strictEqual(stackProbe.status, 200, stackProbe.body.message);
+
+    const badStackProbe = await request(app)
+      .post('/api/v1/settings/stack/probe')
+      .send({});
+    assert.strictEqual(badStackProbe.status, 400);
+
+    const stackInspect = await request(app)
+      .post('/api/v1/settings/stack/inspect')
+      .send({ discoveryId: 'id', appId: 'sonarr-1', apiKey: 'key' });
+    assert.strictEqual(stackInspect.status, 200, stackInspect.body.message);
+
+    const badStackInspect = await request(app)
+      .post('/api/v1/settings/stack/inspect')
+      .send({ discoveryId: 'id' });
+    assert.strictEqual(badStackInspect.status, 400);
+
+    const stackChecks = await request(app).post(
+      '/api/v1/settings/stack/checks'
+    );
+    assert.strictEqual(stackChecks.status, 200, stackChecks.body.message);
+
+    const stackChecksWithLogins = await request(app)
+      .post('/api/v1/settings/stack/checks')
+      .send({
+        nzbget: {
+          url: 'http://nzbget:6789',
+          username: 'nzbget',
+          password: 'password',
+        },
+        cleanuparr: { url: 'http://cleanuparr:11011' },
+        prowlarr: { discoveryId: 'id', appId: 'prowlarr-1' },
+      });
+    assert.strictEqual(
+      stackChecksWithLogins.status,
+      200,
+      stackChecksWithLogins.body.message
+    );
+
+    const badStackChecks = await request(app)
+      .post('/api/v1/settings/stack/checks')
+      .send({ nzbget: 'http://nzbget:6789' });
+    assert.strictEqual(badStackChecks.status, 400);
 
     // GET returns null genre blocks for users who follow the server's list, and
     // the same body has to save back
