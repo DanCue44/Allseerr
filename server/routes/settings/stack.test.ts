@@ -146,7 +146,7 @@ describe('stack routes', () => {
           kind: 'sonarr',
           label: 'Sonarr',
           port: 8989,
-          names: ['sonarr', 'Sonarr'],
+          names: ['sonarr'],
         },
       ]);
       assert.ok(!JSON.stringify(res.body).includes('saved-sonarr-key'));

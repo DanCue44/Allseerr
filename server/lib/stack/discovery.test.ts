@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { isIP } from 'node:net';
+import { connect, isIP } from 'node:net';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
 import type { DockerContainerSummary } from '@server/api/docker';
@@ -111,8 +111,9 @@ describe('discoverStack', () => {
       })
     );
     const port = portOf(sonarr.url);
-    // The name is tried as "localhost" and "Localhost". The first of the two
-    // is held back, so the second answers first.
+    // Two spellings of one name, so two candidates for the one app. The
+    // first is held back, so the second answers first.
+    const names = ['localhost', 'Localhost'];
     let lookups = 0;
     const firstLookupSlow: HostLookup = async (host) => {
       if (lookups++ === 0) {
@@ -122,7 +123,7 @@ describe('discoverStack', () => {
     };
 
     const result = await discoverStack({
-      catalog: [definition('sonarr', 'servarr', port, ['localhost'])],
+      catalog: [definition('sonarr', 'servarr', port, names)],
       lookup: firstLookupSlow,
       hosts: [],
       docker: null,
@@ -130,6 +131,69 @@ describe('discoverStack', () => {
 
     assert.strictEqual(result.apps.length, 1);
     assert.strictEqual(result.apps[0].url, `http://localhost:${port}`);
+    assert.deepStrictEqual(result.searched.names, names);
+  });
+
+  it('reaches a name at the address that was checked', async () => {
+    const sonarr = await started(
+      startFakeArr({
+        app: 'Sonarr',
+        apiVersion: 'v3',
+        apiKey: 'sonarr-secret-key-9876',
+        downloadClients: [],
+      })
+    );
+    const port = portOf(sonarr.url);
+    const catalog = [definition('sonarr', 'servarr', port, ['localhost'])];
+
+    // The stand-in listens on 127.0.0.1 only. Told that the name stands for
+    // ::1, the search connects there and nowhere else, so it finds nothing,
+    // although the system would also have tried 127.0.0.1.
+    const elsewhere = await discoverStack({
+      catalog,
+      lookup: async (host) => (isIP(host) ? [host] : ['::1']),
+      hosts: [],
+      docker: null,
+    });
+    assert.deepStrictEqual(elsewhere.apps, []);
+    assert.strictEqual(sonarr.calls.length, 0);
+
+    const result = await discoverStack({
+      catalog,
+      lookup: localNames(['localhost']),
+      hosts: [],
+      docker: null,
+    });
+    assert.strictEqual(result.apps.length, 1);
+    assert.strictEqual(result.apps[0].state, 'ready');
+    // Kept on the server with the app, for the calls that carry its key
+    assert.deepStrictEqual(
+      getDiscoveredApp(result.id, result.apps[0].id)?.addresses,
+      ['127.0.0.1']
+    );
+    assert.ok(
+      sonarr.calls.some((call) => call.path === '/api/v3/downloadclient')
+    );
+    assert.ok(!JSON.stringify(result).includes('addresses'));
+  });
+
+  it('does not probe a name that also stands for a public address', async () => {
+    const sonarr = await started(
+      startFakeArr({ app: 'Sonarr', apiVersion: 'v3', apiKey: 'sonarr-key' })
+    );
+    const port = portOf(sonarr.url);
+
+    const result = await discoverStack({
+      catalog: [definition('sonarr', 'servarr', port, ['localhost'])],
+      // One local address and one public one: refused whole
+      lookup: async (host) =>
+        isIP(host) ? [host] : ['127.0.0.1', '93.184.216.34'],
+      hosts: [],
+      docker: null,
+    });
+
+    assert.deepStrictEqual(result.apps, []);
+    assert.strictEqual(sonarr.calls.length, 0);
   });
 
   it('finds an app by its container name and keeps the key to itself', async () => {
@@ -173,7 +237,7 @@ describe('discoverStack', () => {
 
     assert.deepStrictEqual(result.searched, {
       docker: 'not_mounted',
-      names: ['localhost', 'Localhost'],
+      names: ['localhost'],
       hosts: ['127.0.0.1'],
       ports: [port],
     });
@@ -566,9 +630,22 @@ describe('discoverStack', () => {
 
   describe('an app that is saved already', () => {
     // The name stands for another address than the saved one, as a
-    // container name does next to the host's own address
+    // container name does next to the host's own address. The search
+    // connects to the address the lookup gives, so it has to be one that
+    // reaches the stand-in: 127.0.0.1 in its IPv6 spelling.
+    const MAPPED_LOOPBACK = '::ffff:127.0.0.1';
     const elsewhere: HostLookup = async (host) =>
-      isIP(host) ? [host] : host === 'localhost' ? ['10.9.9.9'] : [];
+      isIP(host) ? [host] : host === 'localhost' ? [MAPPED_LOOPBACK] : [];
+    /** False on a machine with no IPv6 sockets, where these cannot run */
+    const reachesMappedLoopback = (port: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        const socket = connect({ host: MAPPED_LOOPBACK, port });
+        socket.once('connect', () => {
+          socket.destroy();
+          resolve(true);
+        });
+        socket.once('error', () => resolve(false));
+      });
     const lockedRadarr = () =>
       started(
         startFakeArr({
@@ -579,8 +656,11 @@ describe('discoverStack', () => {
         })
       );
 
-    it('is listed once when it is found again and wants a login', async () => {
+    it('is listed once when it is found again and wants a login', async (t) => {
       const radarr = await lockedRadarr();
+      if (!(await reachesMappedLoopback(portOf(radarr.url)))) {
+        return t.skip('this machine has no IPv6 sockets');
+      }
       getSettings().radarr = [savedRadarr(radarr.url, 'saved-radarr-key')];
 
       const result = await discoverStack({
@@ -619,8 +699,11 @@ describe('discoverStack', () => {
       );
     });
 
-    it('is not mixed up with a find when its saved key stopped working', async () => {
+    it('is not mixed up with a find when its saved key stopped working', async (t) => {
       const radarr = await lockedRadarr();
+      if (!(await reachesMappedLoopback(portOf(radarr.url)))) {
+        return t.skip('this machine has no IPv6 sockets');
+      }
       getSettings().radarr = [savedRadarr(radarr.url, 'an-old-key')];
 
       const result = await discoverStack({

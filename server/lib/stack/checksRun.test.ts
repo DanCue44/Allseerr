@@ -133,6 +133,24 @@ describe('runStackChecks', () => {
     assert.ok(!JSON.stringify(result).includes('nzb-secret-password'));
     assert.ok(!JSON.stringify(result).includes('radarr-key'));
   });
+  it('builds the NZBGet address from a URL base with or without slashes', async () => {
+    await save({
+      downloadClients: [
+        {
+          ...client,
+          fields: [
+            { name: 'host', value: '127.0.0.1' },
+            { name: 'port', value: 6789 },
+            { name: 'useSsl', value: true },
+            { name: 'urlBase', value: 'nzbget/' },
+            { name: 'username', value: 'nzbuser' },
+          ],
+        },
+      ],
+    });
+    const result = await runStackChecks();
+    assert.equal(result.checks[1].app?.url, 'https://127.0.0.1:6789/nzbget');
+  });
   it('reports an unauthorized saved Radarr', async () => {
     const radarr = await save();
     getSettings().radarr = [savedRadarr(radarr.url, 'wrong')];

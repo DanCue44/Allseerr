@@ -28,7 +28,10 @@ export interface StackAppDefinition {
   port: number;
   /** Servarr apps only */
   apiVersion?: 'v1' | 'v3';
-  /** Container names tried on the Docker network, in lower case */
+  /**
+   * Container names tried on the Docker network, in lower case. Host names
+   * are not case sensitive, so "Sonarr" (Unraid's style) is the same lookup.
+   */
   names: string[];
   settingsKey?: StackSettingsKey;
 }
@@ -149,13 +152,4 @@ export const servarrKindFromName = (
     default:
       return undefined;
   }
-};
-
-/**
- * Every spelling of a container name worth trying: as written and with a
- * capital, the way Unraid names its containers
- */
-export const nameVariants = (name: string): string[] => {
-  const capital = name.charAt(0).toUpperCase() + name.slice(1);
-  return capital === name ? [name] : [name, capital];
 };

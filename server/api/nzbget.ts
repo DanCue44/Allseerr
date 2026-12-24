@@ -1,9 +1,10 @@
 import axios from 'axios';
 
 /**
- * A read-only client for NZBGet's JSON-RPC API, used by the stack checks.
- * It talks to an address on the local network, so it does not go through
- * the outbound proxy the catalog clients use.
+ * A client for NZBGet's JSON-RPC API, used by the stack checks. It is called
+ * the way every other service is (the outbound proxy applies unless the
+ * address is on its bypass list). A redirect is never followed, so the login
+ * cannot be carried to another address.
  */
 
 export interface NzbgetOption {
@@ -131,6 +132,7 @@ export default class NzbgetAPI {
         {
           auth: { username: this.username, password: this.password },
           timeout: this.timeout,
+          maxRedirects: 0,
           validateStatus: () => true,
         }
       );

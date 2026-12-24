@@ -4,6 +4,7 @@ import type {
   StackAppKind,
 } from '@server/lib/stack/apps';
 import { STACK_APPS, servarrKindFromName } from '@server/lib/stack/apps';
+import { pinnedAgents } from '@server/lib/stack/network';
 import { proxyRequestInterceptor } from '@server/utils/customProxyAgent';
 import type { AxiosInstance, AxiosResponse } from 'axios';
 import axios from 'axios';
@@ -46,6 +47,12 @@ export interface ProbedApp {
   access: ProbeAccess;
   /** Only ever kept on the server */
   apiKey?: string;
+  /**
+   * The addresses the host name stood for when it was checked to be local.
+   * Later calls to an app Allseerr found by itself go to these and nowhere
+   * else. Missing for an address the admin typed or saved. Server only.
+   */
+  addresses?: string[];
 }
 
 export interface ProbeOptions {
@@ -62,6 +69,12 @@ export interface ProbeOptions {
    * ask for a login (default: yes). Without it every app needs its key pasted.
    */
   readKeys?: boolean;
+  /**
+   * The addresses the host was looked up as and checked to be local. The
+   * probe then connects to these directly: the name is not looked up a
+   * second time, and no outbound proxy is used.
+   */
+  addresses?: string[];
 }
 
 const DEFAULT_TIMEOUT = 1500;
@@ -69,7 +82,8 @@ const DEFAULT_TIMEOUT = 1500;
 // one of the apps, and is not worth holding in memory.
 const MAX_ANSWER_BYTES = 512 * 1024;
 
-const createClient = (timeout: number): AxiosInstance => {
+const createClient = (timeout: number, addresses?: string[]): AxiosInstance => {
+  const pinned = !!addresses && addresses.length > 0;
   const client = axios.create({
     timeout,
     // A redirect is read, never followed: it must not lead somewhere else
@@ -78,8 +92,13 @@ const createClient = (timeout: number): AxiosInstance => {
     validateStatus: () => true,
     responseType: 'text',
     transformResponse: (data) => data,
+    ...(pinned ? { ...pinnedAgents(addresses), proxy: false as const } : {}),
   });
-  client.interceptors.request.use(proxyRequestInterceptor);
+  if (!pinned) {
+    // An address the admin typed or saved goes the way every other service
+    // call does
+    client.interceptors.request.use(proxyRequestInterceptor);
+  }
   return client;
 };
 
@@ -237,8 +256,22 @@ export const probeOrigin = async (
   origin: string,
   options: ProbeOptions = {}
 ): Promise<ProbedApp | null> => {
+  const found = await identifyOrigin(origin, options);
+  // Kept with the app, so later calls reach the address that was checked
+  return found && options.addresses?.length
+    ? { ...found, addresses: options.addresses }
+    : found;
+};
+
+const identifyOrigin = async (
+  origin: string,
+  options: ProbeOptions
+): Promise<ProbedApp | null> => {
   const catalog = options.catalog ?? STACK_APPS;
-  const client = createClient(options.timeout ?? DEFAULT_TIMEOUT);
+  const client = createClient(
+    options.timeout ?? DEFAULT_TIMEOUT,
+    options.addresses
+  );
   const base = origin.replace(/\/+$/, '');
   const readKeys = options.readKeys !== false;
 
@@ -345,7 +378,10 @@ export const probeServarrWithKey = async (
   'kind' | 'label' | 'apiVersion' | 'version' | 'instanceName'
 > | null> => {
   const catalog = options.catalog ?? STACK_APPS;
-  const client = createClient(options.timeout ?? DEFAULT_TIMEOUT);
+  const client = createClient(
+    options.timeout ?? DEFAULT_TIMEOUT,
+    options.addresses
+  );
 
   for (const apiVersion of ['v3', 'v1'] as const) {
     const status = await fetchText(

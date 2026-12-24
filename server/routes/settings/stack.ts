@@ -1,5 +1,5 @@
 import DockerAPI from '@server/api/docker';
-import { STACK_APPS, nameVariants, stackApp } from '@server/lib/stack/apps';
+import { STACK_APPS, stackApp } from '@server/lib/stack/apps';
 import type { StackChecksInput } from '@server/lib/stack/checks';
 import { runStackChecks, savedArrConnections } from '@server/lib/stack/checks';
 import type { DiscoveryOptions } from '@server/lib/stack/discovery';
@@ -64,6 +64,14 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
   const stackRoutes = Router();
   const catalog = options.discovery?.catalog ?? STACK_APPS;
 
+  // One search at a time: a second one waits for the first to finish
+  let searching: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(search: () => Promise<T>): Promise<T> => {
+    const result = searching.then(search, search);
+    searching = result.catch(() => undefined);
+    return result;
+  };
+
   /**
    * What discovery can use here, and what it will look for. Runs nothing.
    */
@@ -93,7 +101,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
         kind: app.kind,
         label: app.label,
         port: app.port,
-        names: app.names.flatMap(nameVariants),
+        names: app.names,
       })),
     });
   });
@@ -104,11 +112,13 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
    */
   stackRoutes.post('/discover', async (req, res, next) => {
     try {
-      const result = await discoverStack({
-        ...options.discovery,
-        addresses: addressList(req.body?.addresses),
-        requestHost: req.hostname,
-      });
+      const result = await oneAtATime(() =>
+        discoverStack({
+          ...options.discovery,
+          addresses: addressList(req.body?.addresses),
+          requestHost: req.hostname,
+        })
+      );
 
       return res.status(200).json(result);
     } catch (e) {
@@ -134,11 +144,13 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
     }
 
     try {
-      const result = await discoverStack({
-        ...options.discovery,
-        addresses: [address],
-        typedOnly: true,
-      });
+      const result = await oneAtATime(() =>
+        discoverStack({
+          ...options.discovery,
+          addresses: [address],
+          typedOnly: true,
+        })
+      );
 
       return res.status(200).json(result);
     } catch (e) {
@@ -179,6 +191,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       const answer = await probeServarrWithKey(app.url, pastedKey, {
         catalog,
         timeout: options.discovery?.timeout,
+        addresses: app.addresses,
       });
       if (!answer) {
         return next({
@@ -210,6 +223,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
         apiKey: app.apiKey,
         apiVersion:
           app.apiVersion ?? stackApp(app.kind, catalog)?.apiVersion ?? 'v3',
+        addresses: app.addresses,
       };
       const inspection =
         app.kind === 'prowlarr'

@@ -1,4 +1,5 @@
 import type { StackAppKind } from '@server/lib/stack/apps';
+import { pinnedAgents } from '@server/lib/stack/network';
 import { proxyRequestInterceptor } from '@server/utils/customProxyAgent';
 import type { AxiosInstance } from 'axios';
 import axios from 'axios';
@@ -15,6 +16,11 @@ export interface ArrConnection {
   url: string;
   apiKey: string;
   apiVersion: 'v1' | 'v3';
+  /**
+   * For an app Allseerr found by itself: the addresses its host name was
+   * checked as. The key is then sent to these and nowhere else.
+   */
+  addresses?: string[];
 }
 
 export type ArrReadFailure = 'unauthorized' | 'unreachable' | 'unexpected';
@@ -31,20 +37,38 @@ export class ArrReadError extends Error {
 
 const DEFAULT_TIMEOUT = 8000;
 
+/**
+ * The HTTP client of one arr. A redirect is never followed, so the key
+ * cannot be carried to another address.
+ */
+export const createArrClient = (
+  connection: ArrConnection,
+  timeout = DEFAULT_TIMEOUT
+): AxiosInstance => {
+  const pinned = !!connection.addresses && connection.addresses.length > 0;
+  const client = axios.create({
+    baseURL: `${connection.url.replace(/\/+$/, '')}/api/${
+      connection.apiVersion
+    }`,
+    timeout,
+    maxRedirects: 0,
+    validateStatus: () => true,
+    headers: { 'X-Api-Key': connection.apiKey },
+    ...(pinned
+      ? { ...pinnedAgents(connection.addresses ?? []), proxy: false as const }
+      : {}),
+  });
+  if (!pinned) {
+    client.interceptors.request.use(proxyRequestInterceptor);
+  }
+  return client;
+};
+
 export class ArrReader {
   private client: AxiosInstance;
 
   constructor(connection: ArrConnection, timeout = DEFAULT_TIMEOUT) {
-    this.client = axios.create({
-      baseURL: `${connection.url.replace(/\/+$/, '')}/api/${
-        connection.apiVersion
-      }`,
-      timeout,
-      maxRedirects: 0,
-      validateStatus: () => true,
-      headers: { 'X-Api-Key': connection.apiKey },
-    });
-    this.client.interceptors.request.use(proxyRequestInterceptor);
+    this.client = createArrClient(connection, timeout);
   }
 
   /** The answer of a GET, or undefined when the app has no such route */
@@ -328,6 +352,21 @@ const toDownloadConfig = (value: unknown): StackDownloadConfig | undefined =>
       }
     : undefined;
 
+/**
+ * The app's own status. Something that answers 200 with anything else (the
+ * sign-in page of a reverse proxy, for one) is not an arr.
+ */
+const readStatus = async (reader: ArrReader): Promise<Json> => {
+  const status = await reader.get<unknown>('system/status');
+  if (
+    !isObject(status) ||
+    (!asString(status.appName) && !asString(status.version))
+  ) {
+    throw new ArrReadError('unexpected', 200);
+  }
+  return status;
+};
+
 /** Everything the flow needs to know about a Sonarr, Radarr, Lidarr or book server */
 export const inspectArr = async (
   connection: ArrConnection,
@@ -336,7 +375,7 @@ export const inspectArr = async (
   const reader = new ArrReader(connection, timeout);
 
   // First, alone: a wrong key or address fails here with a clear reason
-  const status = await reader.get<Json>('system/status');
+  const status = await readStatus(reader);
 
   const [
     rootFolders,
@@ -412,7 +451,7 @@ export const inspectProwlarr = async (
     timeout
   );
 
-  const status = await reader.get<Json>('system/status');
+  const status = await readStatus(reader);
   const [applications, indexers, health] = await Promise.all([
     reader.get<unknown>('applications'),
     reader.getOptional<unknown>('indexer'),

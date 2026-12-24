@@ -1,5 +1,8 @@
 import { lookup } from 'node:dns/promises';
 import { access, readFile } from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
+import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
 
 /**
@@ -83,6 +86,35 @@ export const resolveLocalHost = async (
   return addresses.length > 0 && addresses.every(isLocalAddress)
     ? addresses
     : [];
+};
+
+export interface PinnedAgents {
+  httpAgent: http.Agent;
+  httpsAgent: https.Agent;
+}
+
+/**
+ * Agents that connect to `addresses` and nowhere else, whatever the host
+ * name of the request stands for by the time it is sent. A name is looked up
+ * once, checked, and then reached at exactly the addresses that were checked.
+ */
+export const pinnedAgents = (addresses: string[]): PinnedAgents => {
+  const entries = addresses.map((address) => ({
+    address,
+    family: isIP(address),
+  }));
+  const pinned: LookupFunction = (_hostname, options, callback) => {
+    if (options.all) {
+      callback(null, entries);
+    } else {
+      callback(null, entries[0].address, entries[0].family);
+    }
+  };
+
+  return {
+    httpAgent: new http.Agent({ lookup: pinned }),
+    httpsAgent: new https.Agent({ lookup: pinned }),
+  };
 };
 
 export interface ParsedAddress {

@@ -108,6 +108,8 @@ export default class CleanuparrAPI {
     try {
       return await axios.get<unknown>(`${this.url}${path}`, {
         timeout: this.timeout,
+        // Never followed: the key must not be carried to another address
+        maxRedirects: 0,
         validateStatus: () => true,
         headers: this.apiKey ? { 'X-Api-Key': this.apiKey } : {},
       });

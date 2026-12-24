@@ -33,6 +33,7 @@ import {
   inspectArr,
   inspectProwlarr,
 } from '@server/lib/stack/inspect';
+import { buildOrigin } from '@server/lib/stack/network';
 
 /**
  * The checks behind the "recommended" list of the stack flow. Every check
@@ -608,12 +609,16 @@ export const runStackChecks = async (
         (client) => client.implementation.toLowerCase() === 'nzbget'
       );
       if (nzbget?.host && !nzbgetSeen) {
+        // The arr takes a URL base with or without its slashes
+        const urlBase = (nzbget.urlBase ?? '').replace(/^\/+|\/+$/g, '');
         nzbgetSeen = {
           kind: 'nzbget',
           name: nzbget.name || 'NZBGet',
-          url: `${nzbget.useSsl ? 'https' : 'http'}://${nzbget.host}:${
+          url: `${buildOrigin(
+            nzbget.useSsl ? 'https' : 'http',
+            nzbget.host,
             nzbget.port ?? 6789
-          }${nzbget.urlBase ?? ''}`,
+          )}${urlBase ? `/${urlBase}` : ''}`,
           username: nzbget.username,
         };
       }

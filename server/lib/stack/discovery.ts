@@ -9,7 +9,7 @@ import type {
   StackAppKind,
   StackSettingsKey,
 } from '@server/lib/stack/apps';
-import { STACK_APPS, nameVariants } from '@server/lib/stack/apps';
+import { STACK_APPS } from '@server/lib/stack/apps';
 import { savedArrConnections } from '@server/lib/stack/checks';
 import { ArrReader, fieldValue, jsonList } from '@server/lib/stack/inspect';
 import type { HostLookup } from '@server/lib/stack/network';
@@ -404,6 +404,7 @@ const chainCandidates = async (
           url: app.url,
           apiKey: app.apiKey,
           apiVersion: app.apiVersion,
+          addresses: app.addresses,
         },
         timeout
       );
@@ -507,12 +508,13 @@ export const discoverStack = async (
   const catalog = options.catalog ?? STACK_APPS;
   const lookup = options.lookup ?? lookupHost;
   const timeout = options.timeout;
-  const probe = (candidate: Candidate) =>
+  const probe = (candidate: Candidate, addresses?: string[]) =>
     probeOrigin(candidate.origin, {
       catalog,
       timeout,
       basePath: candidate.basePath,
       readKeys: options.readKeys,
+      addresses,
     });
 
   const found: Found[] = [];
@@ -526,7 +528,9 @@ export const discoverStack = async (
   };
 
   // Probes the candidates not tried yet. A name is resolved first and, unless
-  // the admin typed it, dropped when it is not a local address.
+  // the admin typed it, dropped when it is not a local address. The probe
+  // then connects to the addresses that were checked, not to whatever the
+  // name stands for a moment later.
   const run = async (candidates: Candidate[]) => {
     const fresh = candidates.filter((candidate) => {
       const key = `${candidate.origin}${candidate.basePath ?? ''}`;
@@ -551,7 +555,10 @@ export const discoverStack = async (
           return undefined;
         }
 
-        const app = await probe(candidate);
+        const app = await probe(
+          candidate,
+          candidate.anywhere ? undefined : addresses
+        );
         if (!app) {
           return undefined;
         }
@@ -684,7 +691,7 @@ export const discoverStack = async (
     // Allseerr shares with them
     const names: Candidate[] = [];
     for (const app of catalog) {
-      for (const name of app.names.flatMap(nameVariants)) {
+      for (const name of app.names) {
         searched.names.push(name);
         names.push({
           origin: buildOrigin('http', name, app.port),
