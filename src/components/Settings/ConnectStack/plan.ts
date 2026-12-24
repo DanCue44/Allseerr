@@ -1,5 +1,7 @@
-import type { StackApplyItem } from '@server/lib/stack/apply';
+import type { StackApplyItem, StackApplyStep } from '@server/lib/stack/apply';
 import type { StackAppKind } from '@server/lib/stack/apps';
+import { STACK_APPS } from '@server/lib/stack/apps';
+import type { PublicStackChange } from '@server/lib/stack/changes';
 import type { StackCheck } from '@server/lib/stack/checks';
 import type { StackConnectChoices } from '@server/lib/stack/connect';
 import type { DiscoveredApp } from '@server/lib/stack/discovery';
@@ -227,6 +229,8 @@ export interface StackExtra {
   partly?: boolean;
   /** Prowlarr: how many indexers it has to hand on */
   indexers?: number;
+  /** Prowlarr: what it does with the linked apps today */
+  sync?: 'addOnly' | 'disabled' | 'mixed';
 }
 
 const isOff = (check: StackCheck) =>
@@ -323,10 +327,12 @@ export const extrasOf = (
     kind: 'prowlarrLink' | 'prowlarrFullSync',
     wanted: (level: unknown) => boolean
   ): StackExtra | undefined => {
-    const targets = (sync?.items ?? []).flatMap((item) => {
+    const found = (sync?.items ?? []).flatMap((item) => {
       const target = wanted(item.value) ? app(item.appId) : undefined;
-      return target ? [target] : [];
+      return target ? [{ target, level: item.value }] : [];
     });
+    const targets = found.map(({ target }) => target);
+    const off = found.filter(({ level }) => level === 'disabled').length;
     return prowlarrId && targets.length > 0
       ? {
           kind,
@@ -338,6 +344,16 @@ export const extrasOf = (
           })),
           suggested: kind === 'prowlarrLink',
           indexers: details[prowlarrId]?.indexers?.total,
+          ...(kind === 'prowlarrFullSync'
+            ? {
+                sync:
+                  off === 0
+                    ? 'addOnly'
+                    : off === found.length
+                      ? 'disabled'
+                      : 'mixed',
+              }
+            : {}),
         }
       : undefined;
   };
@@ -409,6 +425,31 @@ export const isTicked = (
   ticks: Partial<Record<ExtraKind, boolean>>
 ): boolean => !extra.blocked && (ticks[extra.kind] ?? extra.suggested);
 
+/**
+ * The extras whose last change was undone. Somebody did not want them, so
+ * they are offered again without a tick. The changes come newest first.
+ */
+export const undoneExtras = (
+  changes: Pick<PublicStackChange, 'kind' | 'state'>[]
+): Partial<Record<ExtraKind, boolean>> => {
+  const ticks: Partial<Record<ExtraKind, boolean>> = {};
+  const seen = new Set<PublicStackChange['kind']>();
+  for (const { kind, state } of changes) {
+    if (kind !== 'connect' && !seen.has(kind) && state === 'undone') {
+      ticks[kind] = false;
+    }
+    seen.add(kind);
+  }
+  return ticks;
+};
+
+/** What was picked for an app, as the server takes it */
+const pickedFor = (choice: AppChoice = {}): Pick<StackApplyItem, 'choices'> => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { leaveOut, ...choices } = choice;
+  return Object.keys(choices).length > 0 ? { choices } : {};
+};
+
 /** The list the button sends: the apps to connect, then the ticked extras */
 export const itemsOf = (
   apps: DiscoveredApp[],
@@ -421,17 +462,67 @@ export const itemsOf = (
       (app) =>
         statusOf(app, details[app.id], choices[app.id]) === 'will_connect'
     )
-    .map((app): StackApplyItem => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { leaveOut, ...picked } = choices[app.id] ?? {};
-      return {
+    .map(
+      (app): StackApplyItem => ({
         kind: 'connect',
         appId: app.id,
-        ...(Object.keys(picked).length > 0 ? { choices: picked } : {}),
-      };
-    }),
+        ...pickedFor(choices[app.id]),
+      })
+    ),
   ...extras.flatMap((extra) => extra.items),
 ];
+
+/**
+ * The steps of a run as a list to send again. An app has another id after
+ * every search, so it is found by its address. Undefined when one is gone,
+ * or needs its key or password first.
+ */
+export const againOf = (
+  steps: StackApplyStep[],
+  apps: DiscoveredApp[],
+  choices: Record<string, AppChoice>
+): StackApplyItem[] | undefined => {
+  const open = apps.filter(
+    (app) => app.state === 'connected' || app.state === 'ready'
+  );
+  const idOf = (about: StackApplyStep['app']) =>
+    open.find((app) => app.url === about?.url)?.id;
+  const items = steps.map((step): StackApplyItem | undefined => {
+    const appId = idOf(step.app);
+    const targetId = idOf(step.target);
+    return (step.app && !appId) || (step.target && !targetId)
+      ? undefined
+      : {
+          kind: step.kind,
+          ...(appId ? { appId } : {}),
+          ...(targetId ? { targetId } : {}),
+          ...(step.kind === 'connect' && appId
+            ? pickedFor(choices[appId])
+            : {}),
+        };
+  });
+  return items.every((item): item is StackApplyItem => !!item)
+    ? items
+    : undefined;
+};
+
+/**
+ * The order of the list: the apps requests go to that are not connected yet,
+ * then the connected ones, then what works behind them
+ */
+export const inOrder = (apps: DiscoveredApp[]): DiscoveredApp[] => {
+  const place = (app: DiscoveredApp) =>
+    requestsOf(app.kind)
+      ? app.state === 'connected'
+        ? 1
+        : 0
+      : app.kind === 'prowlarr'
+        ? 2
+        : 3;
+  const kind = (app: DiscoveredApp) =>
+    STACK_APPS.findIndex((definition) => definition.kind === app.kind);
+  return [...apps].sort((a, b) => place(a) - place(b) || kind(a) - kind(b));
+};
 
 /**
  * What a full stack would have that was not found. One book server and one
@@ -480,7 +571,7 @@ export const browserUrl = (
   // "localhost", "tower" and "tower.local" are names of a home network
   const isLocalName = (host: string) =>
     !host.includes('.') ||
-    /\.(local|lan|home|internal|localdomain|home\.arpa)$/i.test(host);
+    /\.(local|localhost|lan|home|internal|localdomain|home\.arpa)$/i.test(host);
   const host = parsed.hostname;
   const onlyHere =
     host === 'localhost' ||

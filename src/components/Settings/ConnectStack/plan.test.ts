@@ -1,3 +1,4 @@
+import type { StackApplyStep } from '@server/lib/stack/apply';
 import type { StackAppKind } from '@server/lib/stack/apps';
 import type { CheckItem, StackCheck } from '@server/lib/stack/checks';
 import type { DiscoveredApp } from '@server/lib/stack/discovery';
@@ -7,14 +8,17 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AppChoice, StackExtra } from './plan';
 import {
+  againOf,
   browserUrl,
   destinationsOf,
   extrasOf,
+  inOrder,
   isTicked,
   itemsOf,
   missingOf,
   profileInUse,
   statusOf,
+  undoneExtras,
 } from './plan';
 
 const app = (
@@ -275,6 +279,23 @@ describe('extrasOf', () => {
     assert.equal(byKind(extras, 'nzbgetFakeDetector').installed, true);
   });
 
+  it('says how the apps without full sync are linked today', () => {
+    const syncOf = (...items: CheckItem[]) =>
+      byKind(
+        extrasOf(apps, [
+          check('prowlarrSync', 'partial', { app: about('prowlarr'), items }),
+        ]),
+        'prowlarrFullSync'
+      ).sync;
+
+    assert.equal(syncOf(link('sonarr', 'addOnly')), 'addOnly');
+    assert.equal(syncOf(link('sonarr', 'disabled')), 'disabled');
+    assert.equal(
+      syncOf(link('sonarr', 'addOnly'), link('lidarr', 'disabled')),
+      'mixed'
+    );
+  });
+
   it('offers nothing that is on already', () => {
     assert.deepEqual(
       extrasOf(apps, [
@@ -410,6 +431,101 @@ describe('missingOf', () => {
       'sabnzbd',
       'cleanuparr',
     ]);
+  });
+});
+
+describe('undoneExtras', () => {
+  it('takes the tick off what was undone last', () => {
+    assert.deepEqual(
+      undoneExtras([
+        { kind: 'nzbgetFakeDetector', state: 'undone' },
+        { kind: 'nzbgetFileNames', state: 'applied' },
+        { kind: 'nzbgetFileNames', state: 'undone' },
+        { kind: 'nzbgetFakeDetector', state: 'applied' },
+        { kind: 'connect', state: 'undone' },
+      ]),
+      { nzbgetFakeDetector: false }
+    );
+  });
+});
+
+describe('againOf', () => {
+  const about = (kind: StackAppKind) => ({
+    kind,
+    name: kind,
+    url: `http://${kind}:1234`,
+  });
+  const failed = (
+    kind: StackApplyStep['kind'],
+    of?: StackAppKind,
+    target?: StackAppKind
+  ): StackApplyStep => ({
+    kind,
+    state: 'failed',
+    // Ids of the search the run was made from
+    appId: of && `${of}-7`,
+    targetId: target && `${target}-8`,
+    app: of && about(of),
+    target: target && about(target),
+  });
+
+  it('finds the apps again by their address', () => {
+    assert.deepEqual(
+      againOf(
+        [
+          failed('prowlarrLink', 'prowlarr', 'lidarr'),
+          failed('nobookendsDirectory'),
+        ],
+        [app('prowlarr'), app('lidarr', 'connected')],
+        { 'lidarr-1': { rootFolder: '/music' } }
+      ),
+      [
+        { kind: 'prowlarrLink', appId: 'prowlarr-1', targetId: 'lidarr-1' },
+        { kind: 'nobookendsDirectory' },
+      ]
+    );
+  });
+
+  it('keeps what was picked for an app that could not be connected', () => {
+    assert.deepEqual(
+      againOf([failed('connect', 'sonarr')], [app('sonarr')], {
+        'sonarr-1': { rootFolder: '/anime', leaveOut: false },
+      }),
+      [
+        {
+          kind: 'connect',
+          appId: 'sonarr-1',
+          choices: { rootFolder: '/anime' },
+        },
+      ]
+    );
+  });
+
+  it('has nothing to send when an app is gone or needs its key first', () => {
+    const steps = [failed('prowlarrLink', 'prowlarr', 'lidarr')];
+
+    assert.equal(againOf(steps, [app('prowlarr')], {}), undefined);
+    assert.equal(
+      againOf(steps, [app('prowlarr'), app('lidarr', 'needs_key')], {}),
+      undefined
+    );
+  });
+});
+
+describe('inOrder', () => {
+  it('lists what has to be connected first, then what is', () => {
+    const list = [
+      app('radarr', 'connected'),
+      app('nzbget', 'needs_login'),
+      app('radarr'),
+      app('sonarr'),
+      app('prowlarr'),
+      app('talearr', 'needs_key'),
+    ];
+    assert.deepEqual(
+      inOrder(list).map(({ kind }) => kind),
+      ['sonarr', 'radarr', 'talearr', 'radarr', 'prowlarr', 'nzbget']
+    );
   });
 });
 
