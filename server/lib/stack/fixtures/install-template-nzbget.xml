@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>binhex-nzbget</Name>
+  <Repository>ghcr.io/binhex/arch-nzbget</Repository>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Project>https://github.com/nzbgetcom/nzbget</Project>
+  <Overview>Does the downloading, from usenet.</Overview>
+  <Category>Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:6789]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/binhex/templates/main/unraid/binhex/templates/nzbget.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/binhex/templates/main/unraid/binhex/images/nzbget-icon.png</Icon>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Port: Web Interface" Target="6789" Default="6789" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">6789</Config>
+  <Config Name="Path: /config" Target="/config" Default="/mnt/user/appdata/binhex-nzbget" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/binhex-nzbget</Config>
+  <Config Name="Path: /data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Variable: PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="Variable: PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Variable: UMASK" Target="UMASK" Default="000" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">000</Config>
+</Container>
