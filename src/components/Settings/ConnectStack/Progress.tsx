@@ -17,7 +17,7 @@ const messages = defineMessages('components.Settings.ConnectStack', {
   failed: 'Not done',
 });
 
-const Mark = ({ state }: { state: StackApplyStep['state'] }) => {
+export const Mark = ({ state }: { state: StackApplyStep['state'] }) => {
   const base =
     'flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full';
 

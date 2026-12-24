@@ -1742,6 +1742,161 @@ components:
                 description: What was changed. With `failed`, what was changed before it failed.
                 allOf:
                   - $ref: '#/components/schemas/StackChange'
+    StackInstallChoices:
+      type: object
+      properties:
+        platform:
+          type: string
+          enum: [unraid, docker]
+          description: Left out, the one Allseerr runs on
+        apps:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            enum: [radarr, sonarr, lidarr, talearr, prowlarr, nzbget]
+        mediaFolder:
+          type: string
+          description: The folder on the server that every app sees as /data
+          example: '/mnt/user/data'
+        stackFolder:
+          type: string
+          description: Not on Unraid. Where the compose file and the settings go.
+          example: '~/allseerr-stack'
+        changes:
+          type: object
+          description: What was changed for one app, by its kind
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+              port:
+                type: number
+              folder:
+                type: string
+                description: Unraid only, the settings folder
+    StackInstallRun:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          description: '`none` without an install, `waiting` until the line was started, `needs_login` when Allseerr was restarted in between'
+          enum:
+            - none
+            - waiting
+            - looking
+            - installing
+            - setting_up
+            - needs_login
+            - done
+            - stopped
+            - expired
+        platform:
+          type: string
+          enum: [unraid, docker]
+        line:
+          type: string
+          description: What to paste into the server's terminal
+          example: 'docker exec Allseerr cat /app/config/stack/install.sh | bash'
+        expiresAt:
+          type: string
+          format: date-time
+        heardAt:
+          type: string
+          format: date-time
+          description: When the installer last said something
+        mediaFolder:
+          type: string
+        stackFolder:
+          type: string
+        apps:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+              label:
+                type: string
+              name:
+                type: string
+              image:
+                type: string
+              port:
+                type: number
+              folder:
+                type: string
+              url:
+                type: string
+              state:
+                type: string
+                enum:
+                  - waiting
+                  - downloading
+                  - installing
+                  - started
+                  - setting_up
+                  - ready
+                  - failed
+              reason:
+                type: string
+                enum: [download, start, create, stopped, setup]
+              notes:
+                type: array
+                items:
+                  type: string
+        stopped:
+          type: string
+          description: Why the installer stopped before it changed anything
+        taken:
+          type: array
+          description: What was in the way
+          items:
+            type: object
+            properties:
+              app:
+                type: string
+              what:
+                type: string
+                enum: [name, template, folder, place, port, stack]
+              value:
+                type: string
+              owner:
+                type: string
+        room:
+          type: object
+          description: In MB
+          properties:
+            free:
+              type: number
+            needed:
+              type: number
+        proposal:
+          type: object
+          description: The same install with something else for what was in the way
+          properties:
+            choices:
+              $ref: '#/components/schemas/StackInstallChoices'
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  app:
+                    type: string
+                  field:
+                    type: string
+                  from:
+                    type: string
+                  to:
+                    type: string
+            unusable:
+              type: array
+              items:
+                type: string
     NoBookEndsSyncSettings:
       type: object
       properties:
@@ -7724,6 +7879,14 @@ paths:
                     type: string
                     nullable: true
                     example: '172.18.0.1'
+                  install:
+                    type: object
+                    nullable: true
+                    description: Null when Allseerr does not run in a container it knows the name of, so that it cannot install apps
+                    properties:
+                      platform:
+                        type: string
+                        enum: [unraid, docker]
                   connected:
                     type: array
                     items:
@@ -8020,6 +8183,157 @@ paths:
           description: The discovery has expired. Nothing was changed.
         '409':
           description: Another list or an undo is still being worked on
+  /settings/stack/install/plan:
+    post:
+      summary: What an install would create
+      description: The complete list for what is picked, and what is wrong with it. A usual port that answers already becomes the next free one. Creates nothing.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackInstallChoices'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan:
+                    type: object
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                          example: folder_invalid
+                        field:
+                          type: string
+                        app:
+                          type: string
+        '409':
+          description: Allseerr does not run in a container it knows the name of
+  /settings/stack/install:
+    get:
+      summary: How far the install has come
+      description: The one that is going on, or how the last one ended since Allseerr was started. No key and no login is in it.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+    post:
+      summary: Write the installer
+      description: |
+        Writes a script for the apps in the list and answers with the line that starts it in the server's own terminal. Allseerr itself creates nothing on the server. The script works for an hour, and a new one takes the place of one that was not started.
+
+        The login is for the new apps. It is only kept in memory until they have it, and is not in the script. It can be left out for a new line after the installer stopped.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/StackInstallChoices'
+                - type: object
+                  properties:
+                    username:
+                      type: string
+                    password:
+                      type: string
+                    discoveryId:
+                      type: string
+                      description: The search that found the apps that are there already
+                    items:
+                      type: array
+                      maxItems: 100
+                      description: What to do with those apps after the install, as for `/settings/stack/apply`
+                      items:
+                        type: object
+                  required:
+                    - apps
+      responses:
+        '201':
+          description: Written, and waiting to be started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+        '400':
+          description: Something in the list or the login cannot be used
+        '409':
+          description: Another install is going on, or Allseerr does not run in a container it knows the name of
+    delete:
+      summary: Take the installer back
+      description: Deletes a script that nobody has started, or puts away how an install ended. Removes no app.
+      tags:
+        - settings
+      responses:
+        '204':
+          description: OK
+        '409':
+          description: The installer is running
+  /settings/stack/install/script:
+    get:
+      summary: Read the installer
+      description: The script as the line starts it, with dots for the API keys
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  script:
+                    type: string
+        '404':
+          description: There is no installer right now
+  /settings/stack/install/login:
+    post:
+      summary: Go on with an install after a restart
+      description: The login for the new apps is never written to disk, so it is asked for again when Allseerr was restarted during an install
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+              required:
+                - username
+                - password
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+        '400':
+          description: The apps cannot use that login
+        '409':
+          description: Nothing is waiting for a login
   /settings/stack/changes:
     get:
       summary: Everything the stack flow changed

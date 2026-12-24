@@ -31,6 +31,7 @@ import {
   inspectArr,
   inspectProwlarr,
 } from '@server/lib/stack/inspect';
+import { getInstallTarget } from '@server/lib/stack/installTarget';
 import {
   cleanServiceUrl,
   getDefaultGateway,
@@ -42,6 +43,8 @@ import { probeServarrWithKey } from '@server/lib/stack/probe';
 import type { StackUndoOptions } from '@server/lib/stack/undo';
 import { undoStackChange } from '@server/lib/stack/undo';
 import logger from '@server/logger';
+import type { InstallRouteOptions } from '@server/routes/settings/stackInstall';
+import { createInstallRoutes } from '@server/routes/settings/stackInstall';
 import type { NextFunction } from 'express';
 import { Router } from 'express';
 
@@ -61,6 +64,7 @@ export interface StackRouteOptions {
   /** NZBGet's official extension list, and how long its restart may take */
   apply?: StackApplyOptions;
   undo?: StackUndoOptions;
+  install?: InstallRouteOptions;
 }
 
 const EXPIRED = 'That search has expired. Look for your apps again.';
@@ -160,6 +164,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
         : options.discovery.docker;
     const socket = docker ? (await docker.socketState()).state : 'missing';
     const inContainer = await isInContainer();
+    const target = await (options.install?.target ?? getInstallTarget)();
 
     return res.status(200).json({
       docker:
@@ -170,6 +175,8 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
             : 'not_mounted',
       inContainer,
       gateway: inContainer ? ((await getDefaultGateway()) ?? null) : null,
+      // Null: there is no line to paste here, so nothing can be installed
+      install: target ? { platform: target.platform } : null,
       connected: savedArrConnections().map((connection) => ({
         kind: connection.kind,
         name: connection.name,
@@ -502,6 +509,11 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
         return requestError(e, next, 'Failed to undo that change.');
       }
     }
+  );
+
+  stackRoutes.use(
+    '/install',
+    createInstallRoutes(options.install ?? {}, applyItem)
   );
 
   return stackRoutes;

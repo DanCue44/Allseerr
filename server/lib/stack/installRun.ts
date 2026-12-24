@@ -1,7 +1,8 @@
-import type { User } from '@server/entity/User';
+import type { StackApplyItem } from '@server/lib/stack/apply';
 import { StackRequestError } from '@server/lib/stack/apply';
 import type { InstallKind, InstallPlatform } from '@server/lib/stack/catalog';
 import { installableApp } from '@server/lib/stack/catalog';
+import type { DiscoveredEntry } from '@server/lib/stack/discovery';
 import type {
   InstallAppChoice,
   InstallChoices,
@@ -78,9 +79,15 @@ export interface InstallRunApp {
   notes?: string[];
 }
 
+/** The apps that were there already, and what to do with them afterwards */
+export interface ExistingStack {
+  entries: DiscoveredEntry[];
+  items: StackApplyItem[];
+}
+
 interface StoredRun {
   id: string;
-  by: string;
+  by?: { id: number; name: string };
   createdAt: number;
   expiresAt: number;
   target: InstallTarget;
@@ -98,8 +105,8 @@ export interface InstallRun extends StoredRun {
   heardAt?: number;
   /** Never written to disk */
   login?: InstallLogin;
-  /** What the page wants done with the apps that were there already */
-  extra?: unknown;
+  /** Never written to disk either: it has the keys of the apps in it */
+  existing?: ExistingStack;
 }
 
 /** What comes after the apps have started: `firstStart.ts` */
@@ -213,6 +220,7 @@ const cleanUp = async (run: InstallRun): Promise<void> => {
     }, HOUR).unref();
   } else {
     run.login = undefined;
+    run.existing = undefined;
   }
   await removeFiles(run.id);
 };
@@ -427,12 +435,12 @@ export const startInstallRun = (
   target: InstallTarget,
   choices: InstallChoices,
   options: {
-    by: Pick<User, 'displayName'> | undefined;
+    by: StoredRun['by'];
     /** Left out after a stop: the one that was typed then is still known */
     login?: InstallLogin;
     timezone?: string;
     takenPorts?: ReadonlySet<number>;
-    extra?: unknown;
+    existing?: ExistingStack;
   }
 ): Promise<InstallRun> =>
   inTurn(async () => {
@@ -457,7 +465,7 @@ export const startInstallRun = (
     const createdAt = Date.now();
     const run = newRun({
       id,
-      by: options.by?.displayName ?? '',
+      by: options.by,
       createdAt,
       expiresAt: createdAt + HOUR,
       target: { ...target, platform: choices.platform },
@@ -470,7 +478,7 @@ export const startInstallRun = (
       ),
     });
     run.login = login;
-    run.extra = options.extra ?? current?.extra;
+    run.existing = options.existing ?? current?.existing;
 
     const script = scriptOf(run);
     await emptyFolder();

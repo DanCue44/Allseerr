@@ -43,7 +43,7 @@ const start = (changed: Partial<InstallChoices> = {}) =>
   startInstallRun(
     target,
     { ...choices, ...changed },
-    { by: { displayName: 'Admin' }, login }
+    { by: { id: 1, name: 'Admin' }, login }
   );
 
 const file = (name: string) => path.join(installFolder(), name);

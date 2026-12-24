@@ -1,17 +1,15 @@
 import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
-import Header from '@app/components/Common/Header';
 import { SmallLoadingSpinner } from '@app/components/Common/LoadingSpinner';
-import PageTitle from '@app/components/Common/PageTitle';
-import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { ChevronLeftIcon } from '@heroicons/react/24/solid';
 import type {
   StackApplyItem,
   StackApplyRun,
   StackApplyStep,
 } from '@server/lib/stack/apply';
 import { stackApp } from '@server/lib/stack/apps';
+import type { InstallKind } from '@server/lib/stack/catalog';
+import { isInstallKind } from '@server/lib/stack/catalog';
 import type { PublicStackChange } from '@server/lib/stack/changes';
 import type { DiscoveredApp } from '@server/lib/stack/discovery';
 import type { UndoOutcome } from '@server/lib/stack/undo';
@@ -24,6 +22,10 @@ import useSWR, { mutate as mutateGlobal } from 'swr';
 import AppRow from './AppRow';
 import Changes from './Changes';
 import Extras from './Extras';
+import Frame from './Frame';
+import Install from './Install';
+import MissingRows from './Install/MissingRows';
+import useInstall, { isInstalling } from './Install/useInstall';
 import type { TypedLogin } from './LoginForm';
 import MissingApps from './MissingApps';
 import Problems from './Problems';
@@ -84,11 +86,22 @@ const messages = defineMessages('components.Settings.ConnectStack', {
   backToServices: 'Back to Services',
   backToSetup: 'Back to your apps',
   makeRequest: 'Make a request',
+  seeInstall: 'See what gets installed',
+  nothingInstalledYet:
+    'Nothing is installed or changed before you have seen the list.',
+  installWaiting: 'An install is waiting',
+  installWaitingText:
+    'Its line has not been pasted into your server yet. It works for one hour.',
+  installStopped: 'The installer stopped',
+  installStoppedText:
+    'Something was in the way, and nothing was changed. Have a look at it.',
+  installGoOn: 'Go on',
 });
 
 type Run = StackApplyRun | { running: false; steps: StackApplyStep[] };
 
 const CHANGES_VIEW = '/settings/stack?view=changes';
+const INSTALL_VIEW = '/settings/stack?view=install';
 
 /** As long as the server remembers a search, so it can still be tried again */
 const RECENT = 15 * 60 * 1000;
@@ -125,11 +138,36 @@ const ConnectStack = () => {
   }>(`${STACK_API}/changes`);
   const changes = changed?.changes ?? [];
 
-  const view = run?.running
-    ? 'working'
-    : router.query.view === 'changes'
-      ? 'changes'
-      : 'setup';
+  const install = useInstall();
+  const installState = install.run?.state;
+  const installing = isInstalling(installState);
+  const [wanted, setWanted] = useState<InstallKind[]>([]);
+  const missing = missingOf(apps);
+  const offered = install.platform ? missing.filter(isInstallKind) : [];
+  // A server without one app, unless the admin says that there are some
+  const isEmpty = !!result && apps.length === 0 && offered.length > 0;
+  // Whether it can be installed on is not known yet
+  const isDeciding =
+    !!result && apps.length === 0 && install.platform === undefined;
+
+  const view =
+    // The last part of an install is a run of the same kind
+    installing ||
+    (!!install.run &&
+      installState !== 'none' &&
+      router.query.view === 'install') ||
+    (!!install.platform &&
+      !!result &&
+      !run?.running &&
+      (router.query.view === 'install'
+        ? isEmpty || wanted.length > 0
+        : router.query.view === undefined && isEmpty && !looking))
+      ? 'install'
+      : run?.running
+        ? 'working'
+        : router.query.view === 'changes'
+          ? 'changes'
+          : 'setup';
 
   // Runs once when the server says that a run has ended
   const wasRunning = useRef(false);
@@ -142,7 +180,8 @@ const ConnectStack = () => {
     void mutateChanges();
     // What requests can be made depends on what is connected
     void mutateGlobal('/api/v1/settings/public');
-    if (router.query.view !== 'changes') {
+    // An install has a page of its own to end on
+    if (router.query.view !== 'changes' && installState !== 'done') {
       void router.push(CHANGES_VIEW, undefined, { shallow: true });
     }
     window.scrollTo({ top: 0 });
@@ -220,6 +259,20 @@ const ConnectStack = () => {
     }
   };
 
+  /** To the list of what gets installed, in place of an install before it */
+  const seeInstall = async () => {
+    setProblem(undefined);
+    try {
+      if (installState !== 'none') {
+        await install.drop();
+      }
+      await router.push(INSTALL_VIEW, undefined, { shallow: true });
+      window.scrollTo({ top: 0 });
+    } catch (e) {
+      setProblem(stack.messageOf(e));
+    }
+  };
+
   const backToSetup = () =>
     void router.push('/settings/stack', undefined, { shallow: true });
 
@@ -260,8 +313,6 @@ const ConnectStack = () => {
     apps.filter((app) => app.state === 'ready' && app.keySource === 'app')
   );
   const needKeys = apps.filter((app) => app.state === 'needs_key');
-  const missing = missingOf(apps);
-
   // What an older run could not do is old news
   const isRecent =
     sawRun ||
@@ -310,28 +361,36 @@ const ConnectStack = () => {
     needKeys.length === 0 &&
     !stack.checksFailed;
 
-  return (
-    <div className="mx-auto max-w-[1040px]">
-      <PageTitle
-        title={[
-          intl.formatMessage(messages.connectStack),
-          intl.formatMessage(globalMessages.settings),
-        ]}
+  if (view === 'install') {
+    return (
+      <Install
+        install={install}
+        platform={install.platform ?? install.run?.platform ?? 'docker'}
+        offered={offered}
+        wanted={wanted}
+        empty={apps.length === 0 && wanted.length === 0}
+        onLeave={() => {
+          setWanted([]);
+          void stack.look();
+        }}
+        existing={
+          result && apps.length > 0
+            ? { discoveryId: result.id, items }
+            : undefined
+        }
       />
-      <Link
-        href="/settings/services"
-        className="-ml-1 inline-flex min-h-[44px] items-center gap-1 text-base font-semibold text-as-ink-muted transition hover:text-as-ink sm:text-[15px]"
-      >
-        <ChevronLeftIcon className="h-4 w-4" />
-        {intl.formatMessage(messages.services)}
-      </Link>
-      <Header>{intl.formatMessage(messages.connectStack)}</Header>
-      {lead && (
-        <p className="max-w-[720px] text-pretty text-base leading-relaxed text-as-ink-muted md:mt-3">
-          {intl.formatMessage(lead)}
-        </p>
-      )}
+    );
+  }
 
+  return (
+    <Frame
+      title={intl.formatMessage(messages.connectStack)}
+      lead={lead && intl.formatMessage(lead)}
+      back={{
+        href: '/settings/services',
+        label: intl.formatMessage(messages.services),
+      }}
+    >
       {view === 'working' && run?.running && (
         <div className="mt-5">
           <Progress run={run as StackApplyRun} />
@@ -416,6 +475,32 @@ const ConnectStack = () => {
 
       {view === 'setup' && (
         <>
+          {(installState === 'waiting' || installState === 'stopped') && (
+            <Card className="mt-5 lg:flex lg:items-center lg:gap-4">
+              <div className="min-w-0 flex-1">
+                <h3 className="heading text-[17px] leading-snug sm:text-[15.5px]">
+                  {intl.formatMessage(
+                    installState === 'waiting'
+                      ? messages.installWaiting
+                      : messages.installStopped
+                  )}
+                </h3>
+                <p className={`mt-1.5 ${bodyText}`}>
+                  {intl.formatMessage(
+                    installState === 'waiting'
+                      ? messages.installWaitingText
+                      : messages.installStoppedText
+                  )}
+                </p>
+              </div>
+              <Button
+                className={`mt-4 w-full sm:w-auto lg:mt-0 ${rowControl}`}
+                onClick={() => void router.push(INSTALL_VIEW)}
+              >
+                {intl.formatMessage(messages.installGoOn)}
+              </Button>
+            </Card>
+          )}
           {stack.failed ? (
             <div className="mt-5">
               <Card title={intl.formatMessage(messages.searchFailed)}>
@@ -430,7 +515,7 @@ const ConnectStack = () => {
                 </Button>
               </Card>
             </div>
-          ) : !result ? (
+          ) : !result || isDeciding ? (
             <div className="mt-5">
               <Card>
                 <div className="flex flex-col items-center gap-4 py-12">
@@ -449,55 +534,66 @@ const ConnectStack = () => {
                 }`}
                 aria-busy={looking}
               >
-                <Card>
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                    <h3 className="heading text-[19px] leading-snug sm:text-[18px]">
-                      {intl.formatMessage(
-                        apps.length > 0 ? messages.yourApps : messages.noneFound
-                      )}
-                    </h3>
-                    <LinkButton
-                      disabled={looking}
-                      onClick={() => void stack.look()}
-                      className="sm:rounded-full sm:border sm:border-as-line-strong sm:bg-as-raised sm:px-3.5 sm:py-1.5 sm:text-[13.5px] sm:leading-5 sm:text-as-ink sm:hover:bg-as-line sm:hover:text-as-ink"
-                    >
-                      {intl.formatMessage(
-                        looking ? messages.searching : messages.searchAgain
-                      )}
-                    </LinkButton>
-                  </div>
-                  {apps.length > 0 ? (
-                    <ul className="mt-2.5">
-                      {apps.map((app, index) => (
-                        <AppRow
-                          key={`${result.id} ${app.id}`}
-                          app={app}
-                          status={statuses[index]}
-                          details={details[app.id]}
-                          choice={choices[app.id]}
-                          oneOfMore={oneOfMore(app)}
-                          waiting={waitingFor(app)}
-                          onChoice={(choice) =>
-                            setPicked({ ...picked, [app.url]: choice })
-                          }
-                          onLogin={(login) => stack.open(app.id, login)}
-                          onRetry={() => stack.retryApp(app.id)}
-                        />
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className={`mt-1.5 ${bodyText}`}>
-                      {intl.formatMessage(messages.noneFoundText)}
-                    </p>
+                <div className="space-y-3 sm:space-y-3.5">
+                  <Card>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <h3 className="heading text-[19px] leading-snug sm:text-[18px]">
+                        {intl.formatMessage(
+                          apps.length > 0
+                            ? messages.yourApps
+                            : messages.noneFound
+                        )}
+                      </h3>
+                      <LinkButton
+                        disabled={looking}
+                        onClick={() => void stack.look()}
+                        className="sm:rounded-full sm:border sm:border-as-line-strong sm:bg-as-raised sm:px-3.5 sm:py-1.5 sm:text-[13.5px] sm:leading-5 sm:text-as-ink sm:hover:bg-as-line sm:hover:text-as-ink"
+                      >
+                        {intl.formatMessage(
+                          looking ? messages.searching : messages.searchAgain
+                        )}
+                      </LinkButton>
+                    </div>
+                    {apps.length > 0 ? (
+                      <ul className="mt-2.5">
+                        {apps.map((app, index) => (
+                          <AppRow
+                            key={`${result.id} ${app.id}`}
+                            app={app}
+                            status={statuses[index]}
+                            details={details[app.id]}
+                            choice={choices[app.id]}
+                            oneOfMore={oneOfMore(app)}
+                            waiting={waitingFor(app)}
+                            onChoice={(choice) =>
+                              setPicked({ ...picked, [app.url]: choice })
+                            }
+                            onLogin={(login) => stack.open(app.id, login)}
+                            onRetry={() => stack.retryApp(app.id)}
+                          />
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className={`mt-1.5 ${bodyText}`}>
+                        {intl.formatMessage(messages.noneFoundText)}
+                      </p>
+                    )}
+                    {handed.count > 0 && (
+                      <p
+                        className={`mt-4 border-t border-as-line pt-4 ${noteText}`}
+                      >
+                        {intl.formatMessage(messages.keysHanded, handed)}
+                      </p>
+                    )}
+                  </Card>
+                  {offered.length > 0 && (
+                    <MissingRows
+                      kinds={offered}
+                      wanted={wanted}
+                      onChange={setWanted}
+                    />
                   )}
-                  {handed.count > 0 && (
-                    <p
-                      className={`mt-4 border-t border-as-line pt-4 ${noteText}`}
-                    >
-                      {intl.formatMessage(messages.keysHanded, handed)}
-                    </p>
-                  )}
-                </Card>
+                </div>
 
                 <div className="space-y-3 sm:space-y-3.5">
                   {apps.length > 0 && (
@@ -514,7 +610,12 @@ const ConnectStack = () => {
                     />
                   )}
                   <MissingApps
-                    missing={missing}
+                    missing={missing.filter(
+                      (kind) =>
+                        !(offered as string[]).includes(kind) &&
+                        // One download app is enough, and one is on offer
+                        !(kind === 'sabnzbd' && offered.includes('nzbget'))
+                    )}
                     searched={result.searched}
                     disabled={looking}
                     onAddress={stack.addAddress}
@@ -527,7 +628,11 @@ const ConnectStack = () => {
                   <Alert type="error" title={problem} />
                 </div>
               )}
-              {apps.length === 0 ? undefined : allSet ? (
+              {apps.length === 0 ? undefined : wanted.length > 0 ? (
+                <p className={`mt-5 ${noteText}`}>
+                  {intl.formatMessage(messages.nothingInstalledYet)}
+                </p>
+              ) : allSet ? (
                 <p className={`mt-5 ${bodyText}`}>
                   {intl.formatMessage(messages.allSet)}
                 </p>
@@ -542,24 +647,38 @@ const ConnectStack = () => {
                 </p>
               )}
               <div className="mt-4 flex flex-col gap-2.5 sm:mt-[22px] sm:flex-row-reverse sm:items-center sm:justify-between">
-                {apps.length > 0 && !allSet && (
+                {wanted.length > 0 ? (
                   <Button
                     buttonType="primary"
                     buttonSize="lg"
-                    disabled={reading || starting || items.length === 0}
-                    onClick={() => void start(items)}
-                    className="min-h-[52px] w-full px-4 font-extrabold sm:w-auto sm:px-7 [&>span]:whitespace-normal"
-                    data-testid="stack-apply"
+                    disabled={reading}
+                    onClick={() => void seeInstall()}
+                    className="min-h-[52px] w-full px-4 font-extrabold sm:w-auto sm:px-7"
+                    data-testid="stack-see-install"
                   >
-                    {mainLabel()}
+                    {intl.formatMessage(messages.seeInstall)}
                   </Button>
+                ) : (
+                  apps.length > 0 &&
+                  !allSet && (
+                    <Button
+                      buttonType="primary"
+                      buttonSize="lg"
+                      disabled={reading || starting || items.length === 0}
+                      onClick={() => void start(items)}
+                      className="min-h-[52px] w-full px-4 font-extrabold sm:w-auto sm:px-7 [&>span]:whitespace-normal"
+                      data-testid="stack-apply"
+                    >
+                      {mainLabel()}
+                    </Button>
+                  )
                 )}
                 <Link
                   href="/settings/services"
                   className="flex min-h-[48px] items-center justify-center rounded-full px-5 text-base font-bold text-as-ink-muted transition hover:text-as-ink sm:min-h-[42px] sm:px-0 sm:text-[14.5px]"
                 >
                   {intl.formatMessage(
-                    apps.length > 0 && allSet
+                    apps.length > 0 && allSet && wanted.length === 0
                       ? messages.backToServices
                       : messages.byHand
                   )}
@@ -569,7 +688,7 @@ const ConnectStack = () => {
           )}
         </>
       )}
-    </div>
+    </Frame>
   );
 };
 

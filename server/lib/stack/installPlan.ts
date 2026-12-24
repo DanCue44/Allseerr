@@ -243,8 +243,14 @@ export const planProblems = (plan: InstallPlan): InstallProblem[] => {
   return problems;
 };
 
-const tidyFolder = (folder: string | undefined): string | undefined =>
-  folder?.trim().replace(/(?<=[^/])\/+$/, '') || undefined;
+/** Without spaces around it and slashes behind it; "/" alone stays */
+const tidyFolder = (folder: string | undefined): string | undefined => {
+  let tidy = folder?.trim() ?? '';
+  while (tidy.length > 1 && tidy.endsWith('/')) {
+    tidy = tidy.slice(0, -1);
+  }
+  return tidy || undefined;
+};
 
 /** The ports an install may end up with, to be tried from the inside */
 export const portsToTry = (apps: InstallKind[]): number[] =>

@@ -77,6 +77,17 @@ export interface FakeArrOptions {
   onLinked?: (application: FakeProwlarrApplication) => void;
   /** Answers a write itself, for a failure the options do not cover */
   onWrite?: (method: string, path: string) => FakeReply | undefined;
+  /** Its own login, as Settings > General has it */
+  host?: {
+    username: string;
+    password: string;
+    authenticationMethod: string;
+    authenticationRequired: string;
+  };
+  /** The folders it can see and write to (default: any) */
+  folders?: string[];
+  /** Why it turns a new download client down when it tries it */
+  clientProblem?: string;
 }
 export interface FakeIndexer {
   id: number;
@@ -237,6 +248,18 @@ const unmasked = (
         ? had.find((field) => field.name === name)?.value
         : value,
   }));
+/** The fields each app files its downloads by, with what they start as */
+const CLIENT_CATEGORIES: Record<string, { name: string; value: unknown }[]> = {
+  Sonarr: [{ name: 'tvCategory', value: 'tv' }],
+  Radarr: [{ name: 'movieCategory', value: 'movies' }],
+  Lidarr: [{ name: 'musicCategory', value: 'music' }],
+  Talearr: [
+    { name: 'audiobookCategory', value: 'Talearr' },
+    { name: 'ebookCategory', value: 'Talearr' },
+    { name: 'musicCategory', value: 'Talearr' },
+    { name: 'comicsCategory', value: 'comics' },
+  ],
+};
 const PROWLARR_TYPES = ['Lidarr', 'Radarr', 'Readarr', 'Sonarr'];
 const nextId = (items: { id: number }[]): number =>
   Math.max(0, ...items.map((item) => item.id)) + 1;
@@ -268,7 +291,68 @@ const writeToArr = (
     return accepted(body);
   }
 
+  if (method === 'PUT' && resource === 'config/host') {
+    if (body.authenticationMethod === 'forms') {
+      if (!body.username) return refused('Username', 'Must not be empty');
+      if (!body.password) return refused('Password', 'Must not be empty');
+      if (body.password !== body.passwordConfirmation)
+        return refused('PasswordConfirmation', 'Must match Password');
+    }
+    options.host = {
+      username: String(body.username ?? ''),
+      password: String(body.password ?? ''),
+      authenticationMethod: String(body.authenticationMethod),
+      authenticationRequired: String(body.authenticationRequired),
+    };
+    return accepted({ ...body, password: '', passwordConfirmation: '' });
+  }
+  if (method === 'POST' && path === 'rootfolder') {
+    const folders = options.rootFolders ?? [];
+    const isBooks = ['Talearr', 'Chaptarr', 'Readarr'].includes(options.app);
+    const problem = folders.some((entry) => entry.path === body.path)
+      ? 'Path is already configured as a root folder'
+      : options.folders && !options.folders.includes(String(body.path))
+        ? 'Path does not exist'
+        : (isBooks || options.app === 'Lidarr') && !body.name
+          ? 'Name must not be empty'
+          : undefined;
+    if (problem) return refused('Path', problem);
+    if (options.app === 'Lidarr') {
+      if (!body.defaultQualityProfileId || !body.defaultMetadataProfileId)
+        return refused('DefaultQualityProfileId', 'Must not be empty');
+    }
+    if (isBooks) {
+      const side = (body.folderType === 1 ? body.audiobook : body.ebook) as
+        | { qualityProfileId?: number; metadataProfileId?: number }
+        | undefined;
+      if (
+        !options.qualityProfiles?.some((p) => p.id === side?.qualityProfileId)
+      )
+        return refused('QualityProfileId', 'A quality profile is required');
+      if (
+        !options.metadataProfiles?.some((p) => p.id === side?.metadataProfileId)
+      )
+        return refused('MetadataProfileId', 'A metadata profile is required');
+    }
+    const added = {
+      id: nextId(folders),
+      path: String(body.path),
+      ...(isBooks ? { folderType: Number(body.folderType) } : {}),
+    };
+    options.rootFolders = [...folders, added];
+    return { status: 201, body: added };
+  }
+
   const clients = options.downloadClients ?? [];
+  if (method === 'POST' && path === 'downloadclient') {
+    const client = body as unknown as FakeDownloadClient;
+    if (clients.some((entry) => entry.name === client.name))
+      return refused('Name', 'Should be unique');
+    if (options.clientProblem) return refused('Host', options.clientProblem);
+    const added = { ...client, id: nextId(clients) };
+    options.downloadClients = [...clients, added];
+    return { status: 201, body: masked([added])[0] };
+  }
   if (method === 'PUT' && path === 'downloadclient/bulk') {
     if (options.noBulkEdit) return { status: 405 };
     const ids = (body.ids ?? []) as number[];
@@ -439,6 +523,45 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
       case 'downloadclient':
         body = masked(options.downloadClients ?? []);
         break;
+      case 'downloadclient/schema':
+        body = ['Nzbget', 'Sabnzbd'].map((implementation) => ({
+          name: '',
+          implementation,
+          implementationName: implementation,
+          configContract: `${implementation}Settings`,
+          protocol: 'usenet',
+          enable: true,
+          priority: 1,
+          removeCompletedDownloads: true,
+          removeFailedDownloads: true,
+          tags: [],
+          fields: [
+            { name: 'host', value: 'localhost' },
+            { name: 'port', value: 6789 },
+            { name: 'useSsl', value: false },
+            { name: 'urlBase' },
+            { name: 'username', value: 'nzbget' },
+            { name: 'password' },
+            ...(CLIENT_CATEGORIES[options.app] ?? []),
+          ],
+        }));
+        break;
+      case 'config/host':
+        body = {
+          id: 1,
+          port: 8080,
+          urlBase: base,
+          instanceName,
+          apiKey: options.apiKey,
+          authenticationMethod: 'forms',
+          authenticationRequired: 'enabled',
+          username: '',
+          ...options.host,
+          // Never handed out
+          password: '',
+          passwordConfirmation: '',
+        };
+        break;
       case 'health':
         body = options.health ?? [];
         break;
@@ -494,6 +617,10 @@ export const startFakeNzbget = (
       // Back again, with what is in the file
       backAt = undefined;
       options.config = options.file ?? options.config;
+      const login = (name: string) =>
+        options.config?.find((option) => option.Name === name)?.Value;
+      options.username = login('ControlUsername') ?? options.username;
+      options.password = login('ControlPassword') ?? options.password;
       lookAtDisk();
     }
     const version = options.version ?? '26.3';
@@ -667,3 +794,111 @@ export const startFakeCleanuparr = (
     }
     return { status: 404 };
   });
+
+const profiles = (...names: string[]) =>
+  names.map((name, index) => ({ id: index + 1, name }));
+
+/** A Servarr app right after its first start, with nothing set up in it */
+export const emptyArr = (
+  kind: 'radarr' | 'sonarr' | 'lidarr' | 'talearr' | 'prowlarr',
+  apiKey: string
+): FakeArrOptions => {
+  const fresh = {
+    apiKey,
+    auth: 'required' as const,
+    rootFolders: [],
+    downloadClients: [],
+    indexers: [],
+    tags: [],
+    downloadConfig: {
+      enableCompletedDownloadHandling: true,
+      autoRedownloadFailed: true,
+      autoRedownloadFailedFromInteractiveSearch: true,
+    },
+  };
+  switch (kind) {
+    case 'radarr':
+      return {
+        ...fresh,
+        app: 'Radarr',
+        apiVersion: 'v3',
+        version: '6.1.1.10360',
+        qualityProfiles: profiles('Any', 'SD', 'HD-720p', 'HD-1080p'),
+        folders: ['/data/media/movies'],
+      };
+    case 'sonarr':
+      return {
+        ...fresh,
+        app: 'Sonarr',
+        apiVersion: 'v3',
+        version: '4.0.17.2952',
+        qualityProfiles: profiles('Any', 'SD', 'HD-720p', 'HD-1080p'),
+        folders: ['/data/media/tv'],
+      };
+    case 'lidarr':
+      return {
+        ...fresh,
+        app: 'Lidarr',
+        apiVersion: 'v1',
+        version: '3.1.0.4875',
+        qualityProfiles: profiles('Any', 'Lossless', 'Standard'),
+        metadataProfiles: profiles('Standard', 'None'),
+        folders: ['/data/media/music'],
+      };
+    case 'talearr':
+      return {
+        ...fresh,
+        app: 'Talearr',
+        apiVersion: 'v1',
+        version: '0.18.93.0',
+        qualityProfiles: [
+          { id: 1, name: 'E-Book', profileType: 'ebook' },
+          { id: 2, name: 'Audiobook', profileType: 'audiobook' },
+        ],
+        metadataProfiles: profiles('Standard', 'None'),
+        folders: ['/data/media/books', '/data/media/audiobooks'],
+      };
+    case 'prowlarr':
+      return {
+        ...fresh,
+        app: 'Prowlarr',
+        apiVersion: 'v1',
+        version: '2.3.0.5236',
+        applications: [],
+      };
+  }
+};
+
+/** NZBGet right after its first start, with the login its makers publish */
+export const emptyNzbget = (): FakeNzbgetOptions => ({
+  username: 'nzbget',
+  password: 'tegbzn6789',
+  version: '26.3',
+  builtIn: [
+    { Name: 'AppDir', Value: '/usr/lib/nzbget' },
+    { Name: 'ConfigFile', Value: '/config/nzbget.conf' },
+  ],
+  config: Object.entries({
+    MainDir: '/downloads',
+    DestDir: '${MainDir}/completed',
+    InterDir: '${MainDir}/intermediate',
+    NzbDir: '${MainDir}/nzb',
+    QueueDir: '${MainDir}/queue',
+    TempDir: '${MainDir}/tmp',
+    ScriptDir: '${AppDir}/scripts',
+    ControlUsername: 'nzbget',
+    ControlPassword: 'tegbzn6789',
+    KeepHistory: '30',
+    ParRename: 'yes',
+    RarRename: 'yes',
+    DirectRename: 'no',
+    Extensions: '',
+    'Category1.Name': 'Movies',
+    'Category1.DestDir': '',
+    'Category1.Extensions': '',
+    'Category2.Name': 'Series',
+    'Category3.Name': 'Music',
+    'Category4.Name': 'Software',
+  }).map(([Name, Value]) => ({ Name, Value })),
+  extensions: [],
+});

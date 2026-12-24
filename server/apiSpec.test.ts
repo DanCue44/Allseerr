@@ -147,7 +147,15 @@ describe('seerr-api.yml', () => {
         res.status(200).json({});
       });
     }
-    for (const route of ['apply', 'changes']) {
+    for (const route of ['install', 'install/plan', 'install/login']) {
+      app.post(`/api/v1/settings/stack/${route}`, (_req, res) => {
+        res.status(200).json({});
+      });
+    }
+    app.delete('/api/v1/settings/stack/install', (_req, res) => {
+      res.status(204).send();
+    });
+    for (const route of ['apply', 'changes', 'install', 'install/script']) {
       app.get(`/api/v1/settings/stack/${route}`, (_req, res) => {
         res.status(200).json({});
       });
@@ -706,12 +714,46 @@ describe('seerr-api.yml', () => {
       assert.strictEqual(badStackApply.status, 400, JSON.stringify(items));
     }
 
-    for (const route of ['apply', 'changes']) {
+    for (const route of ['apply', 'changes', 'install', 'install/script']) {
       const stackRead = await request(app).get(
         `/api/v1/settings/stack/${route}`
       );
       assert.strictEqual(stackRead.status, 200, stackRead.body.message);
     }
+
+    const installChoices = {
+      platform: 'unraid',
+      apps: ['radarr', 'nzbget'],
+      mediaFolder: '/mnt/user/data',
+      changes: { radarr: { port: 7879, name: 'movies' } },
+    };
+    const login = { username: 'owner', password: 'correct horse' };
+    for (const [route, body] of [
+      ['install/plan', installChoices],
+      ['install', { ...installChoices, ...login }],
+      ['install', { ...installChoices, items: [{ kind: 'connect' }] }],
+      ['install/login', login],
+    ] as const) {
+      const install = await request(app)
+        .post(`/api/v1/settings/stack/${route}`)
+        .send(body);
+      assert.strictEqual(install.status, 200, install.body.message);
+    }
+    for (const [route, body] of [
+      ['install/plan', { apps: ['evil'] }],
+      ['install', { ...login }],
+      ['install', { apps: ['radarr'], changes: { radarr: { port: 'x' } } }],
+      ['install/login', { username: 'owner' }],
+    ] as const) {
+      const install = await request(app)
+        .post(`/api/v1/settings/stack/${route}`)
+        .send(body);
+      assert.strictEqual(install.status, 400, JSON.stringify(body));
+    }
+    const installDrop = await request(app).delete(
+      '/api/v1/settings/stack/install'
+    );
+    assert.strictEqual(installDrop.status, 204);
 
     const stackUndo = await request(app).post(
       '/api/v1/settings/stack/changes/some-id/undo'

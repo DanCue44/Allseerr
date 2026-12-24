@@ -1,5 +1,10 @@
 import type { StackAppKind } from '@server/lib/stack/apps';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+} from 'react';
+import { useId } from 'react';
 
 /**
  * The small pieces the stack page is built from. On a phone text is 16px,
@@ -115,3 +120,90 @@ export const LinkButton = ({
     {children}
   </button>
 );
+
+/** The heading of a part of a card */
+export const partTitle = 'heading text-[17px] leading-snug sm:text-[15.5px]';
+
+/** Addresses, folders and images: they break anywhere instead of running out */
+export const monoText =
+  'font-mono text-[14px] leading-relaxed text-as-ink-muted [overflow-wrap:anywhere] sm:text-[12.5px]';
+
+/** On or off, with room for a finger around it */
+export const Switch = ({
+  on,
+  label,
+  onChange,
+}: {
+  on: boolean;
+  label: string;
+  onChange: (on: boolean) => void;
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    onClick={() => onChange(!on)}
+    className="group -mr-1 flex h-11 w-[52px] flex-none items-center justify-center focus:outline-none"
+  >
+    <span
+      className={`flex h-[26px] w-11 items-center rounded-full p-[3px] transition-colors group-focus-visible:ring-2 group-focus-visible:ring-as-accent-soft ${
+        on ? 'bg-as-accent' : 'bg-as-line-strong'
+      }`}
+    >
+      <span
+        className={`h-5 w-5 rounded-full transition-transform ${
+          on ? 'translate-x-[18px] bg-as-ground' : 'bg-as-ink-muted'
+        }`}
+      />
+    </span>
+  </button>
+);
+
+/** A field with its name above it and what is wrong with it below */
+export const TextField = ({
+  label,
+  problem,
+  note,
+  className = '',
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & {
+  label: string;
+  problem?: string;
+  note?: ReactNode;
+}) => {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label
+        htmlFor={id}
+        className="block text-base font-semibold text-as-ink-muted sm:text-sm"
+      >
+        {label}
+      </label>
+      <input
+        type="text"
+        autoCapitalize="none"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-1pignore="true"
+        data-lpignore="true"
+        id={id}
+        aria-invalid={!!problem}
+        aria-describedby={problem ? `${id}-problem` : undefined}
+        className={`mt-1.5 w-full ${rowControl}`}
+        {...props}
+      />
+      {problem && (
+        <p
+          id={`${id}-problem`}
+          className="mt-2 text-base text-as-bad sm:text-sm"
+        >
+          {problem}
+        </p>
+      )}
+      {note && <p className={`mt-2 ${noteText}`}>{note}</p>}
+    </div>
+  );
+};
