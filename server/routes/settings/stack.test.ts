@@ -356,6 +356,79 @@ describe('stack routes', () => {
       assert.strictEqual(again.status, 200, again.body.message);
     });
 
+    it('keeps what was typed when the admin looks again', async () => {
+      const radarr = await started(
+        startFakeArr({
+          app: 'Radarr',
+          apiVersion: 'v3',
+          apiKey: 'typed-radarr-key',
+          auth: 'required',
+        })
+      );
+      const sonarr = await started(
+        startFakeArr({ app: 'Sonarr', apiVersion: 'v3', apiKey: 'own-key' })
+      );
+      const nzbget = await started(
+        startFakeNzbget({ username: 'nzbget', password: 'typed-password' })
+      );
+      const app = appWith([
+        definition('radarr', 'servarr', portOf(radarr.url)),
+        definition('sonarr', 'servarr', portOf(sonarr.url)),
+        definition('nzbget', 'nzbget', portOf(nzbget.url)),
+      ]);
+      const look = async (body: object): Promise<DiscoveryResult> =>
+        (await request(app).post('/stack/discover').send(body)).body;
+      const states = (result: DiscoveryResult) =>
+        Object.fromEntries(
+          result.apps.map((entry) => [
+            entry.kind,
+            [entry.state, entry.keySource],
+          ])
+        );
+
+      const first = await look({});
+      assert.deepStrictEqual(states(first), {
+        radarr: ['needs_key', undefined],
+        sonarr: ['ready', 'app'],
+        nzbget: ['needs_login', undefined],
+      });
+      const idOf = (result: DiscoveryResult, kind: StackAppKind) =>
+        result.apps.find((entry) => entry.kind === kind)?.id;
+      for (const typed of [
+        { appId: idOf(first, 'radarr'), apiKey: 'typed-radarr-key' },
+        {
+          appId: idOf(first, 'nzbget'),
+          username: 'nzbget',
+          password: 'typed-password',
+        },
+      ]) {
+        const answer = await request(app)
+          .post('/stack/inspect')
+          .send({ discoveryId: first.id, ...typed });
+        assert.strictEqual(answer.status, 200, answer.body.message);
+      }
+
+      const again = await look({ discoveryId: first.id });
+      assert.deepStrictEqual(states(again), {
+        radarr: ['ready', 'typed'],
+        sonarr: ['ready', 'app'],
+        nzbget: ['ready', undefined],
+      });
+      assert.ok(!/typed-radarr-key|typed-password/.test(JSON.stringify(again)));
+      const read = await request(app)
+        .post('/stack/inspect')
+        .send({ discoveryId: again.id, appId: idOf(again, 'radarr') });
+      assert.strictEqual(read.status, 200, read.body.message);
+      const checks = await request(app)
+        .post('/stack/checks')
+        .send({ discoveryId: again.id });
+      assert.ok(!checks.text.includes('login_needed'));
+
+      // Without naming the last search, nothing is carried over
+      const fresh = await look({});
+      assert.deepStrictEqual(states(fresh), states(first));
+    });
+
     it('reads Prowlarr as Prowlarr', async () => {
       const prowlarr = await started(
         startFakeArr({

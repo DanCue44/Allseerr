@@ -1,11 +1,13 @@
 import {
   ArrReadError,
-  guessIs4k,
   inspectArr,
   inspectProwlarr,
+} from '@server/lib/stack/inspect';
+import {
+  guessIs4k,
   suggestProfile,
   suggestRootFolder,
-} from '@server/lib/stack/inspect';
+} from '@server/lib/stack/suggest';
 import { startFakeArr } from '@server/test/fakeStack';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

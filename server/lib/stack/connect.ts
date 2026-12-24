@@ -19,17 +19,13 @@ import type { StackChangeValue } from '@server/lib/stack/changes';
 import type {
   ArrConnection,
   ArrInspection,
-  BookFormat,
   StackProfile,
   StackRootFolder,
 } from '@server/lib/stack/inspect';
-import {
-  ArrReader,
-  forBookFormat,
-  jsonList,
-  suggestProfile,
-} from '@server/lib/stack/inspect';
+import { ArrReader, jsonList } from '@server/lib/stack/inspect';
 import { StackStepError } from '@server/lib/stack/outcome';
+import type { BookFormat } from '@server/lib/stack/suggest';
+import { forBookFormat, suggestProfile } from '@server/lib/stack/suggest';
 
 /**
  * Connecting an app: turning what the app itself has, and what the admin

@@ -195,6 +195,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
           ...options.discovery,
           addresses: addressList(req.body?.addresses),
           requestHost: req.hostname,
+          previousId: trimmed(req.body?.discoveryId),
         })
       );
 
@@ -284,6 +285,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       }
       // Kept with the discovery, on the server, for the checks and extras
       app.login = login;
+      app.access = 'key_found';
       return res.status(200).json({
         kind: app.kind,
         appName: app.label,
@@ -311,6 +313,7 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       }
       // Kept with the discovery, on the server, for the connect step
       app.apiKey = pastedKey;
+      app.keyTyped = true;
       app.access = 'key_found';
       app.kind = answer.kind;
       app.label = answer.label;

@@ -1523,7 +1523,8 @@ components:
                 enum: [connected, ready, open, needs_key, needs_login]
               keySource:
                 type: string
-                enum: [saved, app]
+                description: '`saved` in Allseerr, handed over by the `app` itself, or `typed` by the admin after this or an earlier search'
+                enum: [saved, app, typed]
               keyHint:
                 type: string
                 description: The last four characters of the key. The key itself is never returned.
@@ -7771,6 +7772,9 @@ paths:
                   items:
                     type: string
                   example: ['192.168.1.20', 'http://sonarr.lan:8989/sonarr']
+                discoveryId:
+                  type: string
+                  description: An earlier discovery. Keys and logins typed for the apps it found are kept for the ones that still answer at the same address.
       responses:
         '200':
           description: What was found

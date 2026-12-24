@@ -47,6 +47,8 @@ export interface ProbedApp {
   access: ProbeAccess;
   /** Only ever kept on the server */
   apiKey?: string;
+  /** The key was pasted by the admin, not handed over by the app */
+  keyTyped?: boolean;
   /** NZBGet's login, once the admin gave it and it worked. Server only. */
   login?: { username: string; password: string };
   /**

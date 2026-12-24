@@ -65,7 +65,7 @@ export interface DiscoveredApp {
   instanceName?: string;
   state: DiscoveredState;
   /** Where the key came from, when there is one */
-  keySource?: 'saved' | 'app';
+  keySource?: 'saved' | 'app' | 'typed';
   /** The key's last four characters, never the key */
   keyHint?: string;
   foundBy: FoundBy[];
@@ -98,6 +98,11 @@ export interface DiscoveryOptions {
   requestHost?: string;
   /** Skip everything but the typed addresses */
   typedOnly?: boolean;
+  /**
+   * An earlier search. The keys and logins the admin typed for the apps it
+   * found are kept for the ones that still answer at the same address.
+   */
+  previousId?: string;
   catalog?: StackAppDefinition[];
   lookup?: HostLookup;
   gateway?: () => Promise<string | undefined>;
@@ -542,7 +547,13 @@ const toPublic = (id: string, name: string, found: Found): DiscoveredApp => {
     version: app.version,
     instanceName: app.instanceName,
     state,
-    keySource: found.saved ? 'saved' : app.apiKey ? 'app' : undefined,
+    keySource: found.saved
+      ? 'saved'
+      : app.apiKey
+        ? app.keyTyped
+          ? 'typed'
+          : 'app'
+        : undefined,
     keyHint: app.apiKey ? app.apiKey.slice(-4) : undefined,
     foundBy: found.foundBy,
     saved: found.saved,
@@ -792,6 +803,28 @@ export const discoverStack = async (
       };
       entry.app.apiKey = match.apiKey;
       entry.app.access = 'key_found';
+    }
+  }
+
+  // What the admin typed after the last search still holds
+  const before = options.previousId
+    ? [...(getDiscovery(options.previousId)?.values() ?? [])]
+    : [];
+  for (const { app } of merged) {
+    const typed = before.find(
+      (entry) =>
+        entry.app.kind === app.kind &&
+        entry.app.url === app.url &&
+        (entry.app.keyTyped || !!entry.app.login)
+    )?.app;
+    if (typed && !app.apiKey) {
+      app.access = typed.access;
+      app.apiKey = typed.apiKey;
+      app.keyTyped = typed.keyTyped;
+      app.apiVersion ??= typed.apiVersion;
+      app.version ??= typed.version;
+      app.instanceName ??= typed.instanceName;
+      app.login = typed.login;
     }
   }
 
