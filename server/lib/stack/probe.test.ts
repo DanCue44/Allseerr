@@ -179,6 +179,30 @@ describe('probeOrigin', () => {
     }
   });
 
+  it('knows Talearr, which gives Chaptarr as its app name', async () => {
+    await using(
+      startFakeArr({
+        app: 'Talearr',
+        apiVersion: 'v1',
+        apiKey: 'talearr-key',
+        version: '0.9.965.0',
+        instanceName: 'Talearr books',
+      }),
+      async (talearr) => {
+        const found = await probeOrigin(talearr.url);
+        const withKey = await probeServarrWithKey(talearr.url, 'talearr-key');
+
+        for (const app of [found, withKey]) {
+          assert.strictEqual(app?.kind, 'talearr');
+          assert.strictEqual(app?.label, 'Talearr');
+          assert.strictEqual(app?.instanceName, 'Talearr books');
+          // Its own version, not the one of the Chaptarr it is based on
+          assert.strictEqual(app?.version, '0.18.93');
+        }
+      }
+    );
+  });
+
   it('knows NZBGet by its Server header, without a login', async () => {
     await using(
       startFakeNzbget({ username: 'nzbget', password: 'secret' }),

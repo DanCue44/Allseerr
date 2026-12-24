@@ -111,6 +111,8 @@ export type StackUndo =
       lists: NzbgetOptionChange[];
       /** Whether Allseerr installed the extension, so Undo may delete it */
       installed: boolean;
+      /** The folder for extensions, when it was moved for the install */
+      folder?: NzbgetOptionChange;
     }
   | { type: 'directory' };
 

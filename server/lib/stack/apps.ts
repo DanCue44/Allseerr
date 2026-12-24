@@ -153,3 +153,18 @@ export const servarrKindFromName = (
       return undefined;
   }
 };
+
+/**
+ * The kind of a Servarr app from its system status. Talearr keeps Chaptarr's
+ * app name for the apps that talk to Chaptarr, and always has its own name
+ * in its instance name.
+ */
+export const servarrKindFromStatus = (
+  appName: string | undefined,
+  instanceName: string | undefined
+): StackAppKind | undefined => {
+  const kind = servarrKindFromName(appName);
+  return kind === 'chaptarr' && /talearr/i.test(instanceName ?? '')
+    ? 'talearr'
+    : kind;
+};

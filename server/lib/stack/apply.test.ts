@@ -1243,6 +1243,107 @@ describe('stack apply and undo', () => {
       assert.strictEqual(app.options.extensions?.length, 1);
     });
 
+    describe('in a container that loses its extensions with an update', () => {
+      const folder = '${AppDir}/scripts';
+      const builtIn = [
+        { Name: 'AppDir', Value: '/usr/local/share/nzbget' },
+        { Name: 'ConfigFile', Value: '/config/nzbget.conf' },
+      ];
+      const inContainer = (options: Partial<FakeNzbgetOptions> = {}) =>
+        nzbget({
+          config: nzbConfig({ ScriptDir: folder }),
+          builtIn,
+          ...options,
+        });
+      const scriptDir = (app: FakeNzbget) =>
+        app.options.config?.find(({ Name }) => Name === 'ScriptDir')?.Value;
+      const turnOn = async (app: FakeNzbget) => {
+        const { id, idOf } = await find({ nzbget: app });
+        const [step] = await apply(id, [
+          { kind: 'nzbgetFakeDetector', appId: idOf('nzbget') },
+        ]);
+        return step;
+      };
+
+      it('installs into the folder that stays, and moves it back', async () => {
+        const app = await inContainer();
+
+        const step = await turnOn(app);
+
+        assert.strictEqual(step.state, 'done');
+        assert.strictEqual(scriptDir(app), '/config/scripts');
+        assert.strictEqual(app.options.extensions?.length, 1);
+        assert.deepStrictEqual(nzbWrites(app), [
+          'saveconfig',
+          'reload',
+          'downloadextension',
+          'saveconfig',
+          'reload',
+        ]);
+
+        const undone = await undo(step);
+
+        assert.deepStrictEqual(undone.notes, undefined);
+        assert.deepStrictEqual(
+          app.options.config,
+          nzbConfig({ ScriptDir: folder })
+        );
+        assert.deepStrictEqual(app.options.extensions, []);
+      });
+
+      it('moves it back when the install is refused', async () => {
+        const app = await inContainer({ installProblem: 'Failed to unpack' });
+
+        const step = await turnOn(app);
+
+        assert.deepStrictEqual(
+          [step.state, step.reason, step.change],
+          ['failed', 'install_failed', undefined]
+        );
+        assert.strictEqual(scriptDir(app), folder);
+      });
+
+      it('leaves the folder alone when other extensions are in it', async () => {
+        const app = await inContainer({
+          extensions: [{ Entry: 'main.py', Name: 'Unzip' }],
+        });
+
+        const step = await turnOn(app);
+
+        assert.strictEqual(step.state, 'done');
+        assert.strictEqual(scriptDir(app), folder);
+      });
+
+      it('leaves the folder alone outside a container', async () => {
+        const app = await inContainer({
+          builtIn: [
+            { Name: 'AppDir', Value: '/opt/nzbget' },
+            { Name: 'ConfigFile', Value: '/opt/nzbget/nzbget.conf' },
+          ],
+        });
+
+        const step = await turnOn(app);
+
+        assert.strictEqual(step.state, 'done');
+        assert.strictEqual(scriptDir(app), folder);
+      });
+
+      it('keeps the folder when another extension was added since', async () => {
+        const app = await inContainer();
+        const step = await turnOn(app);
+        app.options.extensions?.push({ Entry: 'main.py', Name: 'Unzip' });
+
+        const undone = await undo(step);
+
+        assert.deepStrictEqual(undone.notes, ['changed_since']);
+        assert.strictEqual(scriptDir(app), '/config/scripts');
+        assert.deepStrictEqual(
+          app.options.extensions?.map(({ Name }) => Name),
+          ['Unzip']
+        );
+      });
+    });
+
     it('has nothing to do when both are on', async () => {
       const app = await nzbget({
         config: nzbConfig({ Extensions: 'FakeDetector', DirectRename: 'yes' }),

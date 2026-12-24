@@ -2214,7 +2214,7 @@
   "components.Settings.ConnectStack.failUnexpected": "{app} gave an answer Allseerr does not understand.",
   "components.Settings.ConnectStack.failUnreachable": "{app} did not answer.",
   "components.Settings.ConnectStack.failed": "Not done",
-  "components.Settings.ConnectStack.fakeDetail": "Gets the extension from NZBGet's own list and adds it to Extensions, also in categories that have a list of their own. It looks at new downloads only. NZBGet restarts once and keeps its queue.",
+  "components.Settings.ConnectStack.fakeDetail": "Gets the extension from NZBGet's own list and adds it to Extensions, also in categories that have a list of their own. It looks at new downloads only. Where an update of NZBGet would remove it, the folder for extensions moves next to NZBGet's settings first. NZBGet restarts and keeps its queue.",
   "components.Settings.ConnectStack.fakeText": "Installs FakeDetector {version} in {apps} and turns it on.",
   "components.Settings.ConnectStack.fakeTextInstalled": "FakeDetector is in {apps}, but not turned on for every download. Somebody chose that, so it stays that way unless you tick it.",
   "components.Settings.ConnectStack.fakeTextWaiting": "Installs FakeDetector in NZBGet and turns it on.",

@@ -22,7 +22,7 @@ import { getDirectoryStatus } from '@server/lib/nobookendsDirectory';
 import type { DVRSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import type { StackAppKind } from '@server/lib/stack/apps';
-import { servarrKindFromName } from '@server/lib/stack/apps';
+import { servarrKindFromStatus } from '@server/lib/stack/apps';
 import type {
   ArrConnection,
   ArrInspection,
@@ -754,7 +754,9 @@ const arrChecks = async (
 
   try {
     const inspection = await inspectArr(arr);
-    app.kind = servarrKindFromName(inspection.appName) ?? arr.kind;
+    app.kind =
+      servarrKindFromStatus(inspection.appName, inspection.instanceName) ??
+      arr.kind;
     return {
       arr: connected(),
       check: checkFailedDownloadHandling(app, inspection),

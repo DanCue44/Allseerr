@@ -38,7 +38,8 @@ import logger from '@server/logger';
  *
  * NZBGet keeps its settings in one file. It is read, changed and written
  * whole, right after each other, and NZBGet then restarts itself to use it,
- * which keeps its queue. Both extras share one restart.
+ * which keeps its queue. Both extras share one restart; moving the folder for
+ * extensions takes one more, because it has to be in use before the install.
  */
 
 export interface NzbgetConnection {
@@ -63,6 +64,9 @@ export interface NzbgetSetupOptions {
   extensionList: () => Promise<NzbgetExtensionRelease[] | undefined>;
   timing?: NzbgetTiming;
 }
+
+/** The folder NZBGet keeps extensions in */
+const SCRIPT_DIR = 'ScriptDir';
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
@@ -185,6 +189,61 @@ const listsWithout = (
   ];
 };
 
+/**
+ * The containers of NZBGet keep extensions inside the program's own folder,
+ * which is new and empty after every update. The extension would be gone
+ * then, and still be on. There, extensions go beside the settings file, the
+ * folder that stays. Nothing moves when others are installed already, and
+ * outside a container the program's folder stays as well.
+ */
+const lastingFolder = (
+  settings: NzbgetOption[],
+  live: NzbgetOption[],
+  installed: NzbgetExtension[]
+): NzbgetOptionChange | undefined => {
+  const programFolder = optionValue(live, 'AppDir')?.replace(/\/+$/, '');
+  if (
+    installed.length > 0 ||
+    !programFolder ||
+    !optionValue(live, SCRIPT_DIR)?.startsWith(`${programFolder}/`) ||
+    !/^\/config\/[^/]+$/.test(optionValue(live, 'ConfigFile') ?? '')
+  ) {
+    return undefined;
+  }
+  return {
+    name: SCRIPT_DIR,
+    before: optionValue(settings, SCRIPT_DIR) ?? null,
+    after: '/config/scripts',
+  };
+};
+
+/** Moves the folder for extensions; NZBGet uses it after a restart */
+const moveFolder = async (
+  api: NzbgetAPI,
+  folder: NzbgetOptionChange,
+  timing?: NzbgetTiming
+): Promise<void> => {
+  await saveSettings(api, [{ name: folder.name, value: folder.after }]);
+  await restartWith(
+    api,
+    (live) => same(optionValue(live, folder.name), folder.after),
+    timing
+  );
+};
+
+const moveFolderBack = async (
+  api: NzbgetAPI,
+  folder: NzbgetOptionChange,
+  timing?: NzbgetTiming
+): Promise<void> => {
+  await saveSettings(api, [{ name: folder.name, value: folder.before }]);
+  await restartWith(
+    api,
+    (live) => !same(optionValue(live, folder.name), folder.after),
+    timing
+  );
+};
+
 const turnOnFakeDetector = async (
   api: NzbgetAPI,
   nzbget: NzbgetConnection,
@@ -196,7 +255,8 @@ const turnOnFakeDetector = async (
   }
 
   const settings = await readSettings(api);
-  const installed = findExtension(await api.loadExtensions());
+  const extensions = await api.loadExtensions();
+  const installed = findExtension(extensions);
   const lists = listsWithout(settings);
   if (installed && lists.length === 0) {
     return { state: 'already' };
@@ -218,14 +278,24 @@ const turnOnFakeDetector = async (
     }
   }
 
+  const folder = release
+    ? lastingFolder(settings, await api.getConfig(), extensions)
+    : undefined;
+  const folderValue = folder
+    ? [{ key: folder.name, before: folder.before, after: folder.after }]
+    : [];
   const installValue = release
-    ? [{ key: 'installed', before: null, after: release.version }]
+    ? [
+        { key: 'installed', before: null, after: release.version },
+        ...folderValue,
+      ]
     : [];
   const undo = {
     type: 'nzbgetFakeDetector' as const,
     username: nzbget.username,
     lists: lists.map(({ name, before, after }) => ({ name, before, after })),
     installed: !!release,
+    folder,
   };
 
   return makeChange(
@@ -250,8 +320,32 @@ const turnOnFakeDetector = async (
         values: installValue,
         undo: { ...undo, lists: [] },
       };
+      // Nothing was installed, so the folder goes back to where it was
+      const withoutInstall = async (reason: unknown): Promise<Error> => {
+        try {
+          if (folder) {
+            await moveFolderBack(api, folder, options.timing);
+          }
+          return new NotMadeError(reason);
+        } catch {
+          return new PartlyMadeError(reason, {
+            values: folderValue,
+            undo: { ...undo, lists: [], installed: false },
+          });
+        }
+      };
+
+      if (folder) {
+        await moveFolder(api, folder, options.timing);
+      }
       if (release) {
-        await install(api, release, onlyInstalled);
+        try {
+          await install(api, release, onlyInstalled);
+        } catch (e) {
+          throw e instanceof NotMadeError || wasRefused(e)
+            ? await withoutInstall(e instanceof NotMadeError ? e.reason : e)
+            : e;
+        }
       }
       try {
         await saveSettings(
@@ -269,7 +363,7 @@ const turnOnFakeDetector = async (
           .deleteExtension(FAKE_DETECTOR)
           .catch(() => false);
         throw removed
-          ? new NotMadeError(reason)
+          ? await withoutInstall(reason)
           : new PartlyMadeError(reason, onlyInstalled);
       }
     }
@@ -480,10 +574,28 @@ export const restoreNzbget = async (
     );
   }
 
-  if (undo.type === 'nzbgetFakeDetector' && undo.installed) {
-    const inUse = listsUsing(await readSettings(api));
-    if (inUse || !(await deleteFakeDetector(api))) {
-      notes.push('extension_left');
+  if (undo.type === 'nzbgetFakeDetector') {
+    if (undo.installed) {
+      const inUse = listsUsing(await readSettings(api));
+      if (inUse || !(await deleteFakeDetector(api))) {
+        notes.push('extension_left');
+      }
+    }
+    const { folder } = undo;
+    if (
+      folder &&
+      same(optionValue(await readSettings(api), folder.name), folder.after)
+    ) {
+      // Extensions that are in it by now would be lost to NZBGet
+      if ((await api.loadExtensions(true)).length === 0) {
+        try {
+          await moveFolderBack(api, folder, timing);
+        } catch (e) {
+          throw e instanceof NotMadeError ? e.reason : e;
+        }
+      } else if (!notes.includes('extension_left')) {
+        notes.push('changed_since');
+      }
     }
   }
   return [...new Set(notes)];

@@ -36,7 +36,7 @@ const messages = defineMessages('components.Settings.ConnectStack', {
     'FakeDetector is in {apps}, but not turned on for every download. Somebody chose that, so it stays that way unless you tick it.',
   fakeTextWaiting: 'Installs FakeDetector in NZBGet and turns it on.',
   fakeDetail:
-    "Gets the extension from NZBGet's own list and adds it to Extensions, also in categories that have a list of their own. It looks at new downloads only. NZBGet restarts once and keeps its queue.",
+    "Gets the extension from NZBGet's own list and adds it to Extensions, also in categories that have a list of their own. It looks at new downloads only. Where an update of NZBGet would remove it, the folder for extensions moves next to NZBGet's settings first. NZBGet restarts and keeps its queue.",
 
   namesTitle: 'Give scrambled files their real names',
   namesText:

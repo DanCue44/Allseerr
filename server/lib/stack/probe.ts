@@ -3,7 +3,11 @@ import type {
   StackAppFamily,
   StackAppKind,
 } from '@server/lib/stack/apps';
-import { STACK_APPS, servarrKindFromName } from '@server/lib/stack/apps';
+import {
+  STACK_APPS,
+  servarrKindFromName,
+  servarrKindFromStatus,
+} from '@server/lib/stack/apps';
 import { pinnedAgents } from '@server/lib/stack/network';
 import { proxyRequestInterceptor } from '@server/utils/customProxyAgent';
 import type { AxiosInstance, AxiosResponse } from 'axios';
@@ -220,9 +224,9 @@ const probeServarr = async (
       if (body) {
         keyWorks = true;
         apiVersion = candidate;
-        kind = servarrKindFromName(text(body.appName)) ?? kind;
         version = text(body.version) ?? version;
         instanceName = text(body.instanceName) ?? instanceName;
+        kind = servarrKindFromStatus(text(body.appName), instanceName) ?? kind;
         break;
       }
     }
@@ -236,6 +240,10 @@ const probeServarr = async (
   const definition = definitionFor(kind, catalog);
   if (!definition) {
     return null;
+  }
+  if (kind === 'talearr') {
+    // Its own version, not that of the Chaptarr it is based on
+    version = text(settings?.talearrVersion) ?? version;
   }
 
   return {
@@ -394,15 +402,26 @@ export const probeServarrWithKey = async (
       { 'X-Api-Key': apiKey }
     );
     const body = status?.status === 200 ? parseJson(status.data) : null;
-    const kind = servarrKindFromName(text(body?.appName));
+    const instanceName = text(body?.instanceName);
+    const kind = servarrKindFromStatus(text(body?.appName), instanceName);
     const definition = kind ? definitionFor(kind, catalog) : undefined;
     if (body && kind && definition) {
+      const initialize =
+        kind === 'talearr'
+          ? await fetchText(
+              client,
+              `${url.replace(/\/+$/, '')}/initialize.json`,
+              { 'X-Api-Key': apiKey }
+            )
+          : null;
+      const own =
+        initialize?.status === 200 ? parseJson(initialize.data) : null;
       return {
         kind,
         label: definition.label,
         apiVersion,
-        version: text(body.version),
-        instanceName: text(body.instanceName),
+        version: text(own?.talearrVersion) ?? text(body.version),
+        instanceName,
       };
     }
   }

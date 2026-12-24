@@ -92,6 +92,8 @@ interface FakeExtension {
   Version?: string;
 }
 export interface FakeNzbgetOptions {
+  /** What only the running program knows, such as AppDir and ConfigFile */
+  builtIn?: { Name: string; Value: string }[];
   username: string;
   password: string;
   version?: string;
@@ -352,6 +354,8 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
     const auth = options.auth ?? 'localBypass';
     const version = options.version ?? '4.0.0.0';
     const instanceName = options.instanceName ?? options.app;
+    // Talearr says it is Chaptarr, and tells the rest beside it
+    const isTalearr = options.app === 'Talearr';
     if (req.method === 'GET' && path === '/ping')
       return { status: 200, body: { status: 'OK' } };
     if (req.method === 'GET' && path === '/login')
@@ -373,6 +377,9 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
               urlBase: base,
               branch: 'main',
               analytics: false,
+              ...(isTalearr
+                ? { productName: 'Talearr', talearrVersion: '0.18.93' }
+                : {}),
             },
           };
     const prefix = `/api/${options.apiVersion}/`;
@@ -392,7 +399,7 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
     switch (resource) {
       case 'system/status':
         body = {
-          appName: options.app,
+          appName: isTalearr ? 'Chaptarr' : options.app,
           instanceName,
           version,
           urlBase: base,
@@ -513,7 +520,18 @@ export const startFakeNzbget = (
         result = version;
         break;
       case 'config':
-        result = options.config ?? [];
+        // What it runs with: its own values too, and the names filled in
+        result = [...(options.config ?? []), ...(options.builtIn ?? [])].map(
+          ({ Name, Value }) => ({
+            Name,
+            Value: Value.replace(
+              /\$\{(\w+)\}/g,
+              (whole, name) =>
+                options.builtIn?.find((entry) => entry.Name === name)?.Value ??
+                whole
+            ),
+          })
+        );
         break;
       case 'loadconfig':
         result = options.file ?? options.config ?? [];
