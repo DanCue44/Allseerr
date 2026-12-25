@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.31 - 2026-12-25
+
+### Fixed
+
+- An album by an artist who is new to Lidarr is searched right away when automatic search is on. It was added, but Lidarr did not look for it until its next daily refresh (#21, fixed by @TiddlyQwert in #22).
+
 ## 3.5.2.30 - 2026-12-25
 
 ### Added
