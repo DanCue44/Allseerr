@@ -460,6 +460,68 @@ describe('the installer on an Unraid server', () => {
     assert.deepEqual(server.containers(), ['binhex-radarr']);
   });
 
+  it('gives Prowlarr its key where it looks for it on Unraid', () => {
+    const { server, run } = prepare('unraid', ['prowlarr']);
+    run();
+    assert.ok(
+      server
+        .read('mnt/user/appdata/binhex-prowlarr/prowlarr/config.xml')
+        .includes(`<ApiKey>${keys.prowlarr}</ApiKey>`)
+    );
+    assert.ok(!server.exists('mnt/user/appdata/binhex-prowlarr/config.xml'));
+
+    const elsewhere = prepare('docker', ['prowlarr']);
+    elsewhere.run();
+    assert.ok(
+      elsewhere.server.exists(
+        'home/owner/allseerr-stack/settings/prowlarr/config.xml'
+      )
+    );
+  });
+
+  it('starts NZBGet with its own settings, but with our folders', () => {
+    const { server, run } = prepare('unraid', ['nzbget']);
+    server.set(
+      'image-file',
+      '# MainDir=<a folder>\nMainDir=/data\nDestDir=${MainDir}/completed\nInterDir=${MainDir}/intermediate\nNzbDir=${MainDir}/nzb\nControlIP=0.0.0.0\n'
+    );
+    const { report } = run();
+    assert.deepEqual(report.apps.nzbget, { state: 'started' });
+    assert.equal(
+      server.read('mnt/user/appdata/binhex-nzbget/nzbget.conf'),
+      '# MainDir=<a folder>\nMainDir=/config\nDestDir=/data/usenet/complete\nInterDir=/data/usenet/incomplete\nNzbDir=${MainDir}/nzb\nControlIP=0.0.0.0\n'
+    );
+    assert.ok(!server.exists('mnt/user/appdata/binhex-nzbget/nzbget.conf.new'));
+  });
+
+  it('starts NZBGet as it is when its settings cannot be read', () => {
+    const { server, run } = prepare('unraid', ['nzbget']);
+    const { report } = run();
+    assert.deepEqual(report.apps.nzbget, { state: 'started' });
+    assert.ok(!server.exists('mnt/user/appdata/binhex-nzbget/nzbget.conf'));
+  });
+
+  it('writes a settings file again that was cut off halfway', () => {
+    const { server, run, reportPath } = prepare('unraid', ['prowlarr']);
+    const folder = path.join(
+      server.root,
+      'mnt/user/appdata/binhex-prowlarr/prowlarr'
+    );
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, 'config.xml.new'), '<Config>\n  <Api');
+    writeFileSync(
+      reportPath,
+      'running 0\nfolders\ndownloading prowlarr\ninstalling prowlarr\n'
+    );
+    assert.deepEqual(run().report.apps.prowlarr, { state: 'started' });
+    assert.ok(
+      readFileSync(path.join(folder, 'config.xml'), 'utf8').endsWith(
+        '</Config>\n'
+      )
+    );
+    assert.ok(!existsSync(path.join(folder, 'config.xml.new')));
+  });
+
   it('says so when an app was made and does not run', () => {
     const { server, run } = prepare('unraid', ['radarr']);
     server.set('broken', 'binhex-radarr\n');

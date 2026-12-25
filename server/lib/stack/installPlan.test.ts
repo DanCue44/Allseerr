@@ -170,6 +170,10 @@ describe('the plan of an install', () => {
       'media/audiobooks',
       'usenet/incomplete',
       'usenet/complete',
+      'usenet/complete/movies',
+      'usenet/complete/tv',
+      'usenet/complete/music',
+      'usenet/complete/books',
     ]);
   });
 

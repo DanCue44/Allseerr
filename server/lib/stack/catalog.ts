@@ -37,6 +37,18 @@ export interface InstallableApp {
     templateUrl: string;
     icon: string;
     extraParams: string;
+    /** Where its settings file is in that folder, when not at the top */
+    settingsFile?: string;
+    /**
+     * Settings the app reads when it first starts, changed beforehand: what
+     * it comes with would leave folders of its own among the media.
+     */
+    changedSettings?: {
+      file: string;
+      /** The one it comes with, inside the image */
+      from: string;
+      values: Record<string, string>;
+    };
   };
   docker: { name: string; image: string };
   /** Whether it starts from a `config.xml` with its key in it */
@@ -80,6 +92,7 @@ export const INSTALLABLE_APPS: InstallableApp[] = [
     port: 9696,
     unraid: {
       ...binhex('prowlarr', 'Downloaders:'),
+      settingsFile: 'prowlarr/config.xml',
       project: 'https://github.com/Prowlarr/Prowlarr',
     },
     docker: linuxserver('prowlarr'),
@@ -93,6 +106,15 @@ export const INSTALLABLE_APPS: InstallableApp[] = [
     port: 6789,
     unraid: {
       ...binhex('nzbget', 'Downloaders:'),
+      changedSettings: {
+        file: 'nzbget.conf',
+        from: '/usr/local/share/nzbget/nzbget.conf',
+        values: {
+          MainDir: '/config',
+          DestDir: '/data/usenet/complete',
+          InterDir: '/data/usenet/incomplete',
+        },
+      },
       project: 'https://github.com/nzbgetcom/nzbget',
     },
     docker: linuxserver('nzbget'),
@@ -175,3 +197,24 @@ export const installableApp = (kind: InstallKind): InstallableApp | undefined =>
 
 export const isInstallKind = (kind: unknown): kind is InstallKind =>
   INSTALLABLE_APPS.some((app) => app.kind === kind);
+
+/**
+ * What these apps need below the media folder, the media ones first. The
+ * downloader only makes its folder for a category with the first download, and
+ * until then the other apps would report it as missing.
+ */
+export const foldersFor = (apps: InstallableApp[]): string[] => {
+  const downloader = apps.some(({ kind }) => kind === 'nzbget');
+  return [
+    ...new Set([
+      ...[...apps]
+        .sort((a, b) => Number(!a.requests) - Number(!b.requests))
+        .flatMap((app) => app.mediaFolders),
+      ...(downloader
+        ? apps.flatMap(({ category }) =>
+            category ? [`usenet/complete/${category}`] : []
+          )
+        : []),
+    ]),
+  ];
+};

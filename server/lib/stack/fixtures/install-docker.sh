@@ -107,17 +107,22 @@ main() {
     set -C
     cat > "$1"
   ) 2>/dev/null; }
-  first_settings() { # app folder
-    if [ -f "$2/config.xml" ] && told "installing $1"; then
-      if grep -q '</Config>' "$2/config.xml"; then return 0; fi
-      # Half written by the run that was cut off
-      rm -f "$2/config.xml"
+  # The file is there completely or not at all, also after a cut
+  first_settings() { # app file
+    local text
+    if [ -e "$2" ]; then
+      told "installing $1"
+      return
     fi
-    "settings_$1" | put "$2/config.xml" || return 1
+    text="$("settings_$1")"
+    # The app then makes its own, and Allseerr changes that afterwards
+    [ -n "$text" ] || return 0
+    folders_to "${2%/*}" || return 1
+    rm -f "$2.new"
+    printf '%s\n' "$text" | put "$2.new" && own "$2.new" && mv -f "$2.new" "$2" || return 1
     made_settings=1
-    own "$2/config.xml"
   }
-  install() { # app label name image folder
+  install() { # app label name image folder settings-file
     local new_folder=0 made_settings=0 made_definition=0
     if told "started $1"; then return; fi
     say "Downloading $2"
@@ -131,7 +136,7 @@ main() {
     tell "installing $1" || lost
     [ -d "$5" ] || new_folder=1
     if folders_to "$5" &&
-      { [ "$(type -t "settings_$1")" != function ] || first_settings "$1" "$5"; } &&
+      { [ -z "$6" ] || first_settings "$1" "$6"; } &&
       create "$1" "$3"; then
       if [ "$(docker container inspect -f '{{.State.Running}}' "$3" 2>/dev/null)" = true ]; then
         remember "$3"
@@ -144,7 +149,11 @@ main() {
     fi
     # Leave no half-made app behind, so that a new try finds the way free
     if [ "$made_definition" = 1 ]; then forget "$3"; fi
-    if [ "$made_settings" = 1 ]; then rm -f "$5/config.xml"; fi
+    if [ -n "$6" ]; then
+      rm -f "$6.new"
+      if [ "$made_settings" = 1 ]; then rm -f "$6"; fi
+      if [ "$new_folder" = 1 ] && [ "${6%/*}" != "$5" ]; then rmdir "${6%/*}" 2>/dev/null; fi
+    fi
     if [ "$new_folder" = 1 ]; then rmdir "$5" 2>/dev/null; fi
     say "$2 could not be made. It is left out."
     tell "failed $1 create"
@@ -420,7 +429,7 @@ ALLSEERR_FILE
     published="$(docker inspect -f '{{$name := .Name}}{{range $port, $on := .HostConfig.PortBindings}}{{range $on}}{{$port}} {{.HostPort}} {{$name}}{{"\n"}}{{end}}{{end}}' $ids 2>/dev/null)"
   fi
 
-  for part in '' '/media' '/media/movies' '/media/tv' '/media/music' '/media/books' '/media/audiobooks' '/usenet' '/usenet/incomplete' '/usenet/complete'; do
+  for part in '' '/media' '/media/movies' '/media/tv' '/media/music' '/media/books' '/media/audiobooks' '/usenet' '/usenet/incomplete' '/usenet/complete' '/usenet/complete/movies' '/usenet/complete/tv' '/usenet/complete/music' '/usenet/complete/books'; do
     if ! real "$media$part"; then
       taken - place "$media$part" "$media$part is not a plain folder, or in a place that is not there."
       break
@@ -469,7 +478,7 @@ ALLSEERR_FILE
   # 2. Create what was on the page, and nothing else.
   tell folders || lost
   say 'Creating the folders'
-  for part in '' '/media' '/media/movies' '/media/tv' '/media/music' '/media/books' '/media/audiobooks' '/usenet' '/usenet/incomplete' '/usenet/complete'; do
+  for part in '' '/media' '/media/movies' '/media/tv' '/media/music' '/media/books' '/media/audiobooks' '/usenet' '/usenet/incomplete' '/usenet/complete' '/usenet/complete/movies' '/usenet/complete/tv' '/usenet/complete/music' '/usenet/complete/books'; do
     if ! folders_to "$media$part"; then
       unchanged='Go back to Allseerr.'
       stop folder "$media$part could not be created."
@@ -488,12 +497,12 @@ ALLSEERR_FILE
     own "$stack/compose.yaml"
   fi
   tell "network ${network:--}"
-  install prowlarr 'Prowlarr' 'prowlarr' 'lscr.io/linuxserver/prowlarr:latest' "$stack"'/settings/prowlarr'
-  install nzbget 'NZBGet' 'nzbget' 'lscr.io/linuxserver/nzbget:latest' "$stack"'/settings/nzbget'
-  install radarr 'Radarr' 'radarr' 'lscr.io/linuxserver/radarr:latest' "$stack"'/settings/radarr'
-  install sonarr 'Sonarr' 'sonarr' 'lscr.io/linuxserver/sonarr:latest' "$stack"'/settings/sonarr'
-  install lidarr 'Lidarr' 'lidarr' 'lscr.io/linuxserver/lidarr:latest' "$stack"'/settings/lidarr'
-  install talearr 'Talearr' 'talearr' 'ghcr.io/dancue44/talearr:latest' "$stack"'/settings/talearr'
+  install prowlarr 'Prowlarr' 'prowlarr' 'lscr.io/linuxserver/prowlarr:latest' "$stack"'/settings/prowlarr' "$stack"'/settings/prowlarr''/config.xml'
+  install nzbget 'NZBGet' 'nzbget' 'lscr.io/linuxserver/nzbget:latest' "$stack"'/settings/nzbget' ''
+  install radarr 'Radarr' 'radarr' 'lscr.io/linuxserver/radarr:latest' "$stack"'/settings/radarr' "$stack"'/settings/radarr''/config.xml'
+  install sonarr 'Sonarr' 'sonarr' 'lscr.io/linuxserver/sonarr:latest' "$stack"'/settings/sonarr' "$stack"'/settings/sonarr''/config.xml'
+  install lidarr 'Lidarr' 'lidarr' 'lscr.io/linuxserver/lidarr:latest' "$stack"'/settings/lidarr' "$stack"'/settings/lidarr''/config.xml'
+  install talearr 'Talearr' 'talearr' 'ghcr.io/dancue44/talearr:latest' "$stack"'/settings/talearr' "$stack"'/settings/talearr''/config.xml'
 
   # 3. Clean up.
   if ! grep -q '^    image:' "$stack/compose.yaml"; then

@@ -84,6 +84,11 @@ case "$1 $2" in
     if grep -qx "$2" "$state/no-pull" 2>/dev/null; then exit 1; fi
     if [ -x "$state/on-pull" ]; then "$state/on-pull" "$2"; fi
     ;;
+  'run --rm')
+    # Reads a file out of an image
+    [ "$3 $4" = '--entrypoint cat' ] || exit 99
+    cat "$state/image-file" 2>/dev/null
+    ;;
   'compose version') [ ! -e "$state/no-compose" ] ;;
   'compose -f')
     [ "$4 $5" = 'up -d' ] || exit 99

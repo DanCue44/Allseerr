@@ -1,5 +1,5 @@
 import type { InstallKind, InstallPlatform } from '@server/lib/stack/catalog';
-import { INSTALLABLE_APPS } from '@server/lib/stack/catalog';
+import { INSTALLABLE_APPS, foldersFor } from '@server/lib/stack/catalog';
 
 /**
  * What an install will create, worked out from what the admin picked, and the
@@ -323,14 +323,7 @@ export const planInstall = (
     platform,
     apps,
     mediaFolder,
-    folders: [
-      ...new Set(
-        // The folders of every app, the media ones first
-        [...chosen]
-          .sort((a, b) => Number(!a.requests) - Number(!b.requests))
-          .flatMap((app) => app.mediaFolders)
-      ),
-    ],
+    folders: foldersFor(chosen),
     ...(stackFolder ? { stackFolder } : {}),
     timezone: isTimezone(options.timezone) ? options.timezone : 'Etc/UTC',
   };

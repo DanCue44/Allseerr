@@ -1,5 +1,5 @@
 import type { InstallKind } from '@server/lib/stack/catalog';
-import { installableApp } from '@server/lib/stack/catalog';
+import { foldersFor, installableApp } from '@server/lib/stack/catalog';
 import type { InstallPlan, PlannedApp } from '@server/lib/stack/installPlan';
 import { isTimezone, planProblems } from '@server/lib/stack/installPlan';
 
@@ -75,6 +75,21 @@ export const firstSettings = (key: string): string => `<Config>
   <AuthenticationRequired>Enabled</AuthenticationRequired>
 </Config>
 `;
+
+/** Prints the settings an app comes with, with some of them changed */
+const changedSettings = (kind: InstallKind, image: string): string => {
+  const change = installableApp(kind)?.unraid.changedSettings;
+  if (!change) {
+    return '';
+  }
+  const edits = Object.entries(change.values).map(
+    ([name, value]) => ` -e ${shellQuote(`s~^${name}=.*~${name}=${value}~`)}`
+  );
+  return `  settings_${kind}() {
+    docker run --rm --entrypoint cat ${shellQuote(image)} ${shellQuote(change.from)} 2>/dev/null |
+      sed${edits.join('')}
+  }`;
+};
 
 /** An Unraid template with everything filled in, for its Docker page */
 export const unraidTemplate = (plan: InstallPlan, app: PlannedApp): string => {
@@ -292,17 +307,22 @@ const TOOLS = `  # A line for the person in the terminal, and one for Allseerr's
     set -C
     cat > "$1"
   ) 2>/dev/null; }
-  first_settings() { # app folder
-    if [ -f "$2/config.xml" ] && told "installing $1"; then
-      if grep -q '</Config>' "$2/config.xml"; then return 0; fi
-      # Half written by the run that was cut off
-      rm -f "$2/config.xml"
+  # The file is there completely or not at all, also after a cut
+  first_settings() { # app file
+    local text
+    if [ -e "$2" ]; then
+      told "installing $1"
+      return
     fi
-    "settings_$1" | put "$2/config.xml" || return 1
+    text="$("settings_$1")"
+    # The app then makes its own, and Allseerr changes that afterwards
+    [ -n "$text" ] || return 0
+    folders_to "\${2%/*}" || return 1
+    rm -f "$2.new"
+    printf '%s\\n' "$text" | put "$2.new" && own "$2.new" && mv -f "$2.new" "$2" || return 1
     made_settings=1
-    own "$2/config.xml"
   }
-  install() { # app label name image folder
+  install() { # app label name image folder settings-file
     local new_folder=0 made_settings=0 made_definition=0
     if told "started $1"; then return; fi
     say "Downloading $2"
@@ -316,7 +336,7 @@ const TOOLS = `  # A line for the person in the terminal, and one for Allseerr's
     tell "installing $1" || lost
     [ -d "$5" ] || new_folder=1
     if folders_to "$5" &&
-      { [ "$(type -t "settings_$1")" != function ] || first_settings "$1" "$5"; } &&
+      { [ -z "$6" ] || first_settings "$1" "$6"; } &&
       create "$1" "$3"; then
       if [ "$(docker container inspect -f '{{.State.Running}}' "$3" 2>/dev/null)" = true ]; then
         remember "$3"
@@ -329,7 +349,11 @@ const TOOLS = `  # A line for the person in the terminal, and one for Allseerr's
     fi
     # Leave no half-made app behind, so that a new try finds the way free
     if [ "$made_definition" = 1 ]; then forget "$3"; fi
-    if [ "$made_settings" = 1 ]; then rm -f "$5/config.xml"; fi
+    if [ -n "$6" ]; then
+      rm -f "$6.new"
+      if [ "$made_settings" = 1 ]; then rm -f "$6"; fi
+      if [ "$new_folder" = 1 ] && [ "\${6%/*}" != "$5" ]; then rmdir "\${6%/*}" 2>/dev/null; fi
+    fi
     if [ "$new_folder" = 1 ]; then rmdir "$5" 2>/dev/null; fi
     say "$2 could not be made. It is left out."
     tell "failed $1 create"
@@ -455,12 +479,10 @@ export const installScript = (input: InstallScriptInput): string => {
       throw new Error('The list of apps to install is not right.');
     }
   }
-  const known = apps.flatMap((app) => installableApp(app.kind) ?? []);
-  if (
-    plan.folders.some(
-      (folder) => !known.some((app) => app.mediaFolders.includes(folder))
-    )
-  ) {
+  const known = foldersFor(
+    apps.flatMap((app) => installableApp(app.kind) ?? [])
+  );
+  if (plan.folders.some((folder) => !known.includes(folder))) {
     throw new Error('The list of folders is not right.');
   }
 
@@ -468,6 +490,14 @@ export const installScript = (input: InstallScriptInput): string => {
     unraid
       ? shellQuote(`${root}${app.folder}`)
       : `"$stack"${shellQuote(`/settings/${app.kind}`)}`;
+  // The settings file it is given before its first start, or no word at all
+  const settingsOf = (app: PlannedApp) => {
+    const about = installableApp(app.kind);
+    const file = about?.hasFirstSettings
+      ? (unraid && about.unraid.settingsFile) || 'config.xml'
+      : unraid && about?.unraid.changedSettings?.file;
+    return file ? `${folderOf(app)}${shellQuote(`/${file}`)}` : "''";
+  };
   const words = (values: string[]) => values.join(' ');
   const folders = [
     ...new Set(
@@ -493,6 +523,9 @@ export const installScript = (input: InstallScriptInput): string => {
     return [
       ...(key && installableApp(app.kind)?.hasFirstSettings
         ? [fileFunction(`settings_${app.kind}`, firstSettings(key))]
+        : []),
+      ...(unraid && installableApp(app.kind)?.unraid.changedSettings
+        ? [changedSettings(app.kind, app.image)]
         : []),
       fileFunction(
         `definition_${app.kind}`,
@@ -680,7 +713,7 @@ ${
 }${apps
     .map(
       (app) =>
-        `  install ${app.kind} ${shellQuote(app.label)} ${shellQuote(app.name)} ${shellQuote(app.image)} ${folderOf(app)}`
+        `  install ${app.kind} ${shellQuote(app.label)} ${shellQuote(app.name)} ${shellQuote(app.image)} ${folderOf(app)} ${settingsOf(app)}`
     )
     .join('\n')}
 
