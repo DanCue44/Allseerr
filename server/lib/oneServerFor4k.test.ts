@@ -843,9 +843,6 @@ describe('setting up one server for HD and 4K', () => {
 
     assert.equal('fourK' in body, false);
     assert.equal(body.profiles.length, 4);
-
-    fake.broken = /^\/config\/fourk$/;
-    assert.equal('fourK' in (await testServer(fake.settings())).body, false);
   });
 
   it('tells the request window which profiles are for what', async () => {

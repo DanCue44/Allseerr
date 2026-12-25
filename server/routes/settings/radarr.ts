@@ -3,6 +3,7 @@ import { getProfileKind } from '@server/lib/movieCopies';
 import type { RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
+import type { AxiosError } from 'axios';
 import { Router } from 'express';
 
 const radarrRoutes = Router();
@@ -12,7 +13,16 @@ const radarrRoutes = Router();
  * copies of a movie, undefined for every other server
  */
 const getFourKOptions = async (radarr: RadarrAPI) => {
-  const config = await radarr.getFourKConfig().catch(() => undefined);
+  const config = await radarr.getFourKConfig().catch((e) => {
+    // Without an answer nobody knows, and "no" would turn 4K off at the next
+    // save. A server that refuses the question can do without it.
+    const status = (e.cause as AxiosError | undefined)?.response?.status;
+
+    if (!status || status >= 500) {
+      throw e;
+    }
+    return undefined;
+  });
 
   if (!config) {
     return undefined;
