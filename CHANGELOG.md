@@ -2,6 +2,18 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.30 - 2026-12-25
+
+### Added
+
+- Connect your stack. A new card in Settings > Services lets Allseerr look for Sonarr, Radarr, Lidarr, Talearr, Prowlarr and NZBGet on your server. It shows what it found and the setup it would pick, and one button connects them all. It can also add the apps to Prowlarr and turn on a few recommended settings in them. Looking only reads, and everything Allseerr changed is listed afterwards with an Undo.
+- No apps yet? Allseerr can install Sonarr, Radarr, Lidarr, Talearr, Prowlarr and NZBGet for you. Pick the apps, paste one line into your server's terminal, and Allseerr sets up the new apps and connects them when they are running. When a port, a name or a folder is taken already, the installer stops before it changes anything and says what is in the way. Tested on Unraid, where the apps land on the Docker page; other Docker servers get a compose file.
+- The last step of the first setup offers both, next to setting up by hand.
+
+### Fixed
+
+- A movie that Plex holds as a 1080p copy and a 4K copy in one library now counts as available in both.
+
 ## 3.5.2.29 - 2026-12-17
 
 ### Fixed
