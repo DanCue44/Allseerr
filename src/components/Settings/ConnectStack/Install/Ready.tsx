@@ -157,7 +157,7 @@ const Ready = ({
                   className="border-b border-as-line py-5 last:border-b-0 last:pb-0 sm:flex sm:items-center sm:gap-3.5 sm:py-3.5"
                 >
                   <div className="flex items-center gap-3.5">
-                    <AppTile kind={app.kind} label={app.label} />
+                    <AppTile kind={app.kind} />
                     <div className="sm:hidden">
                       <div className="text-base font-bold text-as-ink">
                         {app.label}
@@ -196,7 +196,7 @@ const Ready = ({
                   className="border-b border-as-line py-5 last:border-b-0 last:pb-0 sm:flex sm:items-center sm:gap-3.5 sm:py-3.5"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                    <AppTile kind={app.kind} label={app.label} />
+                    <AppTile kind={app.kind} />
                     <div className="min-w-0">
                       <div className="text-base font-bold text-as-ink">
                         {intl.formatMessage(title)}
@@ -254,7 +254,7 @@ const Ready = ({
                     data-testid={`installed-${app.kind}`}
                   >
                     <div className="flex items-center gap-3.5">
-                      <AppTile kind={app.kind} label={app.label} />
+                      <AppTile kind={app.kind} />
                       <div className="min-w-0 flex-1">
                         <div className="text-base font-bold text-as-ink">
                           {app.label}

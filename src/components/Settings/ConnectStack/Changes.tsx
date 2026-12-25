@@ -216,7 +216,6 @@ const Changes = ({
             >
               <AppTile
                 kind={app?.kind ?? 'nobookends'}
-                label={app?.name ?? 'NoBookEnds'}
                 className="sm:row-span-2"
               />
               <h4 className="self-center text-[17px] font-extrabold leading-snug text-as-ink sm:self-end sm:text-base sm:leading-snug">

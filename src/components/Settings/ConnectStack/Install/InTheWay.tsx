@@ -210,7 +210,7 @@ const InTheWay = ({
                     data-testid={`in-the-way-${app.kind}`}
                   >
                     <div className="flex items-center gap-3.5">
-                      <AppTile kind={app.kind} label={app.label} />
+                      <AppTile kind={app.kind} />
                       <h3 className={partTitle}>{app.label}</h3>
                     </div>
                     <div

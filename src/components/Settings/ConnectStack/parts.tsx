@@ -44,36 +44,26 @@ export const Card = ({
   </section>
 );
 
-const TILE_COLORS: Record<StackAppKind | 'nobookends', string> = {
-  sonarr: '#8fd3f4',
-  radarr: '#ffd479',
-  lidarr: '#9fe3b0',
-  prowlarr: '#f7b091',
-  talearr: '#d7b8ff',
-  chaptarr: '#d7b8ff',
-  readarr: '#d7b8ff',
-  nzbget: '#b7e58b',
-  sabnzbd: '#ffd479',
-  cleanuparr: '#f2b0aa',
-  nobookends: '#f7b091',
-};
-
-/** An app's first letter on a rounded tile, in the app's own color */
+/** An app's own logo, on a rounded tile. Its name always stands next to it */
 export const AppTile = ({
   kind,
-  label,
   className = '',
 }: {
-  kind: keyof typeof TILE_COLORS;
-  label: string;
+  kind: StackAppKind | 'nobookends';
   className?: string;
 }) => (
   <span
     aria-hidden="true"
-    className={`flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-as-raised font-display text-[17px] font-bold ${className}`}
-    style={{ color: TILE_COLORS[kind] }}
+    className={`flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-as-raised ${className}`}
   >
-    {label.charAt(0).toUpperCase()}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    <img
+      src={`/apps/${kind}.webp`}
+      alt=""
+      width={30}
+      height={30}
+      className="rounded-[7px]"
+    />
   </span>
 );
 

@@ -277,11 +277,7 @@ const AppRow = ({
       className="grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 border-t border-as-line py-5 first:border-t-0 first:pt-1.5 last:pb-0.5 sm:grid-cols-[44px_minmax(0,1fr)_auto] sm:gap-x-3.5 sm:py-4 sm:first:pt-1 sm:last:pb-1"
       data-testid={`stack-app-${app.id}`}
     >
-      <AppTile
-        kind={app.kind}
-        label={app.label}
-        className="col-start-1 row-span-2 row-start-1"
-      />
+      <AppTile kind={app.kind} className="col-start-1 row-span-2 row-start-1" />
       <h4 className="col-start-2 row-start-1 min-w-0 self-end break-words text-[17px] font-extrabold leading-snug text-as-ink sm:text-base sm:leading-snug">
         {app.name}{' '}
         <span className="text-[15px] font-medium text-as-ink-faint sm:text-[13.5px]">

@@ -190,7 +190,7 @@ const PickAndCheck = ({
                   key={app.kind}
                   className="flex items-center gap-3.5 border-b border-as-line py-3.5 last:border-b-0"
                 >
-                  <AppTile kind={app.kind} label={app.label} />
+                  <AppTile kind={app.kind} />
                   <div className="min-w-0 flex-1 text-base text-as-ink-muted sm:text-[14.5px]">
                     {app.requests ? (
                       <>
@@ -230,7 +230,7 @@ const PickAndCheck = ({
                       className="border-b border-as-line py-4 last:border-b-0 last:pb-0 sm:flex sm:items-center sm:gap-3.5 sm:py-3.5"
                     >
                       <div className="flex items-center gap-3.5">
-                        <AppTile kind={kind} label={label} />
+                        <AppTile kind={kind} />
                         <span className="text-base font-bold text-as-ink sm:hidden">
                           {label}
                         </span>

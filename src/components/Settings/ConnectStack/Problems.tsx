@@ -99,7 +99,6 @@ const Problems = ({
             >
               <AppTile
                 kind={step.app?.kind ?? 'nobookends'}
-                label={step.app?.name ?? 'NoBookEnds'}
                 className="sm:row-span-2"
               />
               <h4 className="self-center text-[17px] font-extrabold leading-snug text-as-ink sm:text-base">

@@ -9,6 +9,7 @@
 *.jpg binary
 *.jpeg binary
 *.gif binary
+*.webp binary
 *.ico binary
 *.mov binary
 *.mp4 binary

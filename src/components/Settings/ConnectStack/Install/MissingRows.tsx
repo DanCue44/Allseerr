@@ -64,7 +64,7 @@ const MissingRows = ({
               data-testid={`missing-${app.kind}`}
             >
               <div className="flex items-center gap-3.5">
-                <AppTile kind={app.kind} label={app.label} />
+                <AppTile kind={app.kind} />
                 <div className="sm:hidden">
                   <div className="text-base font-bold text-as-ink">
                     {app.label}
