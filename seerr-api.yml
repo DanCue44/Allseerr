@@ -1744,6 +1744,19 @@ components:
         preventSearch:
           type: boolean
           example: false
+        serves4k:
+          type: boolean
+          example: false
+          description: >-
+            Whether 4K requests go to this server too. Only for a server that can keep several
+            copies of a movie and is not a 4K server.
+        active4kProfileId:
+          type: number
+          example: 5
+          description: The quality profile of the 4K copies, with serves4k
+        active4kProfileName:
+          type: string
+          example: Ultra-HD
       required:
         - name
         - hostname
@@ -7646,6 +7659,24 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ServiceProfile'
+                  fourK:
+                    type: object
+                    description: Only there when the server can keep several copies of a movie
+                    properties:
+                      profileId:
+                        type: number
+                        example: 5
+                        description: The profile the server uses for 4K copies, 0 for none
+                      profiles:
+                        type: array
+                        description: The profiles that take 4K
+                        items:
+                          $ref: '#/components/schemas/ServiceProfile'
+                      hdProfileIds:
+                        type: array
+                        description: The profiles that take no 4K
+                        items:
+                          type: number
   /settings/radarr/{radarrId}:
     put:
       summary: Update Radarr instance

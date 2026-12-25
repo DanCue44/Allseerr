@@ -51,6 +51,15 @@ const messages = defineMessages('components.Settings.RadarrModal', {
   server4k: '4K Server',
   server4kHelp:
     'Only if you have a separate 4K instance. Leave unchecked for a single server.',
+  serves4k: 'Also Use This Server for 4K',
+  serves4kHelp:
+    'This server can keep several copies of a movie, so 4K requests add a 4K copy next to the HD one.',
+  serves4kOtherDefault:
+    '4K requests keep going to {server}, your default 4K server. This server only gets the ones you send to it.',
+  qualityprofile4k: '4K Quality Profile',
+  validationProfile4kRequired: 'You must select a quality profile for 4K',
+  validationProfileTakes4k:
+    'This profile takes 4K too. Select one without 4K, so HD requests never get a 4K copy.',
   selectQualityProfile: 'Select quality profile',
   selectRootFolder: 'Select root folder',
   selectMinimumAvailability: 'Select minimum availability',
@@ -87,11 +96,18 @@ const messages = defineMessages('components.Settings.RadarrModal', {
 
 interface RadarrModalProps {
   radarr: RadarrSettings | null;
+  /** Another server that is the default for 4K requests */
+  default4kServer?: RadarrSettings;
   onClose: () => void;
   onSave: () => void;
 }
 
-const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
+const RadarrModal = ({
+  onClose,
+  radarr,
+  default4kServer,
+  onSave,
+}: RadarrModalProps) => {
   const intl = useIntl();
   const initialLoad = useRef(false);
   const { addToast } = useToasts();
@@ -238,6 +254,8 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
           tags: radarr?.tags ?? [],
           isDefault: radarr?.isDefault ?? false,
           is4k: radarr?.is4k ?? false,
+          serves4k: radarr?.serves4k ?? false,
+          active4kProfileId: radarr?.active4kProfileId,
           externalUrl: radarr?.externalUrl,
           syncEnabled: radarr?.syncEnabled ?? false,
           enableSearch: !radarr?.preventSearch,
@@ -249,6 +267,10 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
             const profileName = testResponse.profiles.find(
               (profile) => profile.id === Number(values.activeProfileId)
             )?.name;
+
+            const profile4k = testResponse.fourK?.profiles.find(
+              (profile) => profile.id === Number(values.active4kProfileId)
+            );
 
             const submission = {
               name: values.name,
@@ -268,6 +290,13 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
               syncEnabled: values.syncEnabled,
               preventSearch: !values.enableSearch,
               tagRequests: values.tagRequests,
+              ...(values.serves4k &&
+                !values.is4k &&
+                profile4k && {
+                  serves4k: true,
+                  active4kProfileId: profile4k.id,
+                  active4kProfileName: profile4k.name,
+                }),
             };
             if (!radarr) {
               await axios.post('/api/v1/settings/radarr', submission);
@@ -293,6 +322,18 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
           isSubmitting,
           isValid,
         }) => {
+          const fourK = values.is4k ? undefined : testResponse.fourK;
+          const serves4k = !!fourK && values.serves4k;
+          const isProfile4kMissing =
+            serves4k &&
+            !fourK.profiles.some(
+              (profile) => profile.id === Number(values.active4kProfileId)
+            );
+          const isHdProfile4k =
+            serves4k &&
+            !!values.activeProfileId &&
+            !fourK.hdProfileIds.includes(Number(values.activeProfileId));
+
           return (
             <Modal
               onCancel={onClose}
@@ -331,7 +372,14 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                 isTesting ||
                 isSubmitting
               }
-              okDisabled={!isValidated || isSubmitting || isTesting || !isValid}
+              okDisabled={
+                !isValidated ||
+                isSubmitting ||
+                isTesting ||
+                !isValid ||
+                isProfile4kMissing ||
+                isHdProfile4k
+              }
               onOk={() => handleSubmit()}
               title={
                 !radarr
@@ -568,8 +616,90 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                       typeof errors.activeProfileId === 'string' && (
                         <div className="error">{errors.activeProfileId}</div>
                       )}
+                    {isHdProfile4k && (
+                      <div className="error">
+                        {intl.formatMessage(messages.validationProfileTakes4k)}
+                      </div>
+                    )}
                   </div>
                 </div>
+                {fourK && (
+                  <div className="form-row">
+                    <label htmlFor="serves4k" className="checkbox-label">
+                      {intl.formatMessage(messages.serves4k)}
+                      <span className="label-tip">
+                        {intl.formatMessage(messages.serves4kHelp)}
+                      </span>
+                    </label>
+                    <div className="form-input-area">
+                      <Field
+                        type="checkbox"
+                        id="serves4k"
+                        name="serves4k"
+                        onChange={() => {
+                          if (!values.serves4k && !values.active4kProfileId) {
+                            setFieldValue(
+                              'active4kProfileId',
+                              fourK.profileId || undefined
+                            );
+                          }
+                          setFieldValue('serves4k', !values.serves4k);
+                        }}
+                      />
+                      {serves4k && default4kServer && (
+                        <div className="label-tip">
+                          {intl.formatMessage(messages.serves4kOtherDefault, {
+                            server: default4kServer.name,
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {serves4k && (
+                  <div className="form-row">
+                    <label htmlFor="active4kProfileId" className="text-label">
+                      {intl.formatMessage(messages.qualityprofile4k)}
+                      <span className="label-required">*</span>
+                    </label>
+                    <div className="form-input-area">
+                      <div className="form-input-field">
+                        <Field
+                          as="select"
+                          id="active4kProfileId"
+                          name="active4kProfileId"
+                          disabled={!isValidated || isTesting}
+                        >
+                          <option value="">
+                            {intl.formatMessage(messages.selectQualityProfile)}
+                          </option>
+                          {fourK.profiles
+                            .toSorted((a, b) =>
+                              a.name.localeCompare(b.name, intl.locale, {
+                                numeric: true,
+                                sensitivity: 'base',
+                              })
+                            )
+                            .map((profile) => (
+                              <option
+                                key={`loaded-4k-profile-${profile.id}`}
+                                value={profile.id}
+                              >
+                                {profile.name}
+                              </option>
+                            ))}
+                        </Field>
+                      </div>
+                      {isProfile4kMissing && (
+                        <div className="error">
+                          {intl.formatMessage(
+                            messages.validationProfile4kRequired
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="form-row">
                   <label htmlFor="rootFolder" className="text-label">
                     {intl.formatMessage(messages.rootfolder)}

@@ -1,10 +1,41 @@
 import RadarrAPI from '@server/api/servarr/radarr';
+import { getProfileKind } from '@server/lib/movieCopies';
 import type { RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { Router } from 'express';
 
 const radarrRoutes = Router();
+
+/**
+ * What the server window needs to offer 4K on a server that can keep several
+ * copies of a movie, undefined for every other server
+ */
+const getFourKOptions = async (radarr: RadarrAPI) => {
+  const config = await radarr.getFourKConfig().catch(() => undefined);
+
+  if (!config) {
+    return undefined;
+  }
+
+  const profiles = (await radarr.getQualityProfiles()).map((profile) => ({
+    id: profile.id,
+    name: profile.name,
+    kind: getProfileKind(profile),
+  }));
+
+  return {
+    profileId: config.qualityProfileId,
+    // For the 4K copies
+    profiles: profiles
+      .filter(({ kind }) => kind !== 'hd')
+      .map(({ id, name }) => ({ id, name })),
+    // The profile for HD requests has to be one of these
+    hdProfileIds: profiles
+      .filter(({ kind }) => kind === 'hd')
+      .map(({ id }) => id),
+  };
+};
 
 radarrRoutes.get('/', (_req, res) => {
   const settings = getSettings();
@@ -54,6 +85,7 @@ radarrRoutes.post<
     const profiles = await radarr.getProfiles();
     const folders = await radarr.getRootFolders();
     const tags = await radarr.getTags();
+    const fourK = await getFourKOptions(radarr);
 
     return res.status(200).json({
       profiles,
@@ -63,6 +95,7 @@ radarrRoutes.post<
       })),
       tags,
       urlBase,
+      ...(fourK && { fourK }),
     });
   } catch (e) {
     logger.error('Failed to test Radarr', {

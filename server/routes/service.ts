@@ -6,11 +6,20 @@ import type {
   ServiceCommonServer,
   ServiceCommonServerWithDetails,
 } from '@server/interfaces/api/serviceInterfaces';
+import { servesBoth } from '@server/lib/movieCopies';
+import { loadProfileKinds } from '@server/lib/movieCopyActions';
+import type { RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { Router } from 'express';
 
 const serviceRoutes = Router();
+
+const get4kFields = (radarr: RadarrSettings) =>
+  servesBoth(radarr) && {
+    serves4k: true,
+    active4kProfileId: radarr.active4kProfileId,
+  };
 
 serviceRoutes.get('/radarr', async (req, res) => {
   const settings = getSettings();
@@ -24,6 +33,7 @@ serviceRoutes.get('/radarr', async (req, res) => {
       activeDirectory: radarr.activeDirectory,
       activeProfileId: radarr.activeProfileId,
       activeTags: radarr.tags ?? [],
+      ...get4kFields(radarr),
     })
   );
 
@@ -52,6 +62,9 @@ serviceRoutes.get<{ radarrId: string }>(
     });
 
     const profiles = await radarr.getProfiles();
+    const kinds = servesBoth(radarrSettings)
+      ? await loadProfileKinds(radarr, radarrSettings)
+      : undefined;
     const rootFolders = await radarr.getRootFolders();
     const tags = await radarr.getTags();
 
@@ -64,10 +77,12 @@ serviceRoutes.get<{ radarrId: string }>(
         activeDirectory: radarrSettings.activeDirectory,
         activeProfileId: radarrSettings.activeProfileId,
         activeTags: radarrSettings.tags,
+        ...get4kFields(radarrSettings),
       },
       profiles: profiles.map((profile) => ({
         id: profile.id,
         name: profile.name,
+        ...(kinds && { kind: kinds.get(profile.id) }),
       })),
       rootFolders: rootFolders.map((folder) => ({
         id: folder.id,

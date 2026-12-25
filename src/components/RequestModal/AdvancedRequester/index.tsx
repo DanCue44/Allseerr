@@ -27,6 +27,11 @@ import {
   getAdvancedRequestOptions,
   hasAdvancedRequestOption,
 } from '@server/lib/advancedRequestOptions';
+import {
+  getDefaultRadarr,
+  getRequestProfileId,
+  takesRequests,
+} from '@server/lib/movieCopies';
 import type { OverrideRulesResult } from '@server/lib/overrideRules';
 import { hasPermission } from '@server/lib/permissions';
 import axios from 'axios';
@@ -217,9 +222,7 @@ const AdvancedRequester = ({
   }, [filteredUserData]);
 
   useEffect(() => {
-    let defaultServer = data?.find(
-      (server) => server.isDefault && is4k === server.is4k
-    );
+    let defaultServer = getDefaultRadarr(data ?? [], is4k);
 
     if (!defaultServer && (data ?? []).length > 0) {
       defaultServer = data?.[0];
@@ -241,7 +244,7 @@ const AdvancedRequester = ({
           profile.id ===
           (isAnime && serverData.server.activeAnimeProfileId
             ? serverData.server.activeAnimeProfileId
-            : serverData.server.activeProfileId)
+            : getRequestProfileId(serverData.server, is4k))
       );
       const defaultFolder = serverData.rootFolders.find(
         (folder) =>
@@ -263,7 +266,9 @@ const AdvancedRequester = ({
 
       const applyOverrides =
         defaultOverrides &&
-        ((defaultOverrides.server === null && serverData.server.isDefault) ||
+        ((defaultOverrides.server === null &&
+          (serverData.server.isDefault ||
+            serverData.server.id === getDefaultRadarr(data ?? [], is4k)?.id)) ||
           defaultOverrides.server === serverData.server.id);
 
       if (
@@ -440,14 +445,19 @@ const AdvancedRequester = ({
     );
   }
 
+  const servers = (data ?? []).filter((server) => takesRequests(server, is4k));
+  // A server for HD and 4K offers the profiles that fit the request
+  const profiles = (serverData?.profiles ?? []).filter(
+    ({ kind }) => !kind || kind === (is4k ? '4k' : 'hd')
+  );
+
   if (
     (!data ||
       selectedServer === null ||
-      ((!canChoose(AdvancedRequestOption.SERVER) ||
-        data.filter((server) => server.is4k === is4k).length < 2) &&
+      ((!canChoose(AdvancedRequestOption.SERVER) || servers.length < 2) &&
         (!serverData ||
           ((!canChoose(AdvancedRequestOption.PROFILE) ||
-            (serverData.profiles.length < 2 &&
+            (profiles.length < 2 &&
               (serverData.languageProfiles ?? []).length < 2)) &&
             (!canChoose(AdvancedRequestOption.ROOT_FOLDER) ||
               serverData.rootFolders.length < 2) &&
@@ -466,41 +476,33 @@ const AdvancedRequester = ({
       <div className="rounded-md">
         {!!data && selectedServer !== null && (
           <div className="flex flex-col md:flex-row">
-            {canChoose(AdvancedRequestOption.SERVER) &&
-              data.filter((server) => server.is4k === is4k).length > 1 && (
-                <div className="mb-3 w-full flex-shrink-0 flex-grow last:pr-0 md:w-1/4 md:pr-4">
-                  <label htmlFor="server">
-                    {intl.formatMessage(messages.destinationserver)}
-                  </label>
-                  <select
-                    id="server"
-                    name="server"
-                    value={selectedServer}
-                    onChange={(e) => setSelectedServer(Number(e.target.value))}
-                    onBlur={(e) => setSelectedServer(Number(e.target.value))}
-                    className="border-gray-700 bg-gray-800"
-                  >
-                    {data
-                      .filter((server) => server.is4k === is4k)
-                      .map((server) => (
-                        <option
-                          key={`server-list-${server.id}`}
-                          value={server.id}
-                        >
-                          {server.isDefault
-                            ? intl.formatMessage(messages.default, {
-                                name: server.name,
-                              })
-                            : server.name}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              )}
+            {canChoose(AdvancedRequestOption.SERVER) && servers.length > 1 && (
+              <div className="mb-3 w-full flex-shrink-0 flex-grow last:pr-0 md:w-1/4 md:pr-4">
+                <label htmlFor="server">
+                  {intl.formatMessage(messages.destinationserver)}
+                </label>
+                <select
+                  id="server"
+                  name="server"
+                  value={selectedServer}
+                  onChange={(e) => setSelectedServer(Number(e.target.value))}
+                  onBlur={(e) => setSelectedServer(Number(e.target.value))}
+                  className="border-gray-700 bg-gray-800"
+                >
+                  {servers.map((server) => (
+                    <option key={`server-list-${server.id}`} value={server.id}>
+                      {server.isDefault
+                        ? intl.formatMessage(messages.default, {
+                            name: server.name,
+                          })
+                        : server.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {canChoose(AdvancedRequestOption.PROFILE) &&
-              (isValidating ||
-                !serverData ||
-                serverData.profiles.length > 1) && (
+              (isValidating || !serverData || profiles.length > 1) && (
                 <div className="mb-3 w-full flex-shrink-0 flex-grow last:pr-0 md:w-1/4 md:pr-4">
                   <label htmlFor="profile">
                     {intl.formatMessage(messages.qualityprofile)}
@@ -521,7 +523,7 @@ const AdvancedRequester = ({
                     )}
                     {!isValidating &&
                       serverData &&
-                      serverData.profiles
+                      profiles
                         .toSorted((a, b) =>
                           a.name.localeCompare(b.name, intl.locale, {
                             numeric: true,
@@ -540,8 +542,10 @@ const AdvancedRequester = ({
                                   name: profile.name,
                                 })
                               : !isAnime &&
-                                  serverData.server.activeProfileId ===
-                                    profile.id
+                                  getRequestProfileId(
+                                    serverData.server,
+                                    is4k
+                                  ) === profile.id
                                 ? intl.formatMessage(messages.default, {
                                     name: profile.name,
                                   })

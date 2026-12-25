@@ -3,6 +3,7 @@ import type {
   ServiceCommonServer,
   ServiceCommonServerWithDetails,
 } from '@server/interfaces/api/serviceInterfaces';
+import { getDefaultRadarr, getRequestProfileId } from '@server/lib/movieCopies';
 import useSWR from 'swr';
 
 interface OverrideStatus {
@@ -33,9 +34,9 @@ const useRequestOverride = (request: MediaRequest): OverrideStatus => {
     return {};
   }
 
-  const defaultServer = allServers.find(
-    (server) => server.is4k === request.is4k && server.isDefault
-  );
+  const defaultServer = getDefaultRadarr(allServers, request.is4k);
+  const defaultProfileId =
+    defaultServer && getRequestProfileId(defaultServer, request.is4k);
 
   const activeServer = allServers.find(
     (server) => server.id === request.serverId
@@ -47,7 +48,7 @@ const useRequestOverride = (request: MediaRequest): OverrideStatus => {
         ? activeServer.name
         : undefined,
     profile:
-      defaultServer?.activeProfileId !== request.profileId
+      defaultProfileId !== request.profileId
         ? data.profiles.find((profile) => profile.id === request.profileId)
             ?.name
         : undefined,

@@ -44,6 +44,7 @@ import type {
   GrimmorySettingsResponse,
   NoBookEndsSyncSettingsResponse,
 } from '@server/interfaces/api/settingsInterfaces';
+import { getDefaultRadarr, servesBoth } from '@server/lib/movieCopies';
 import type {
   BazarrSettings,
   BookService,
@@ -178,6 +179,8 @@ interface ServerInstanceProps {
   name: string;
   isDefault?: boolean;
   is4k?: boolean;
+  /** A server for HD requests that takes the 4K ones too */
+  serves4k?: boolean;
   hostname: string;
   port: number;
   isSSL?: boolean;
@@ -215,7 +218,17 @@ export interface DVRTestResponse {
   urlBase?: string;
 }
 
-export type RadarrTestResponse = DVRTestResponse;
+export type RadarrTestResponse = DVRTestResponse & {
+  /** Only from a server that can keep several copies of a movie */
+  fourK?: {
+    /** The profile the server uses for 4K copies, 0 for none */
+    profileId: number;
+    /** The profiles that take 4K */
+    profiles: { id: number; name: string }[];
+    /** The profiles that take no 4K */
+    hdProfileIds: number[];
+  };
+};
 
 export type SonarrTestResponse = DVRTestResponse & {
   languageProfiles:
@@ -239,6 +252,7 @@ const ServerInstance = ({
   port,
   profileName,
   is4k = false,
+  serves4k = false,
   isDefault = false,
   isSSL = false,
   isSonarr = false,
@@ -282,7 +296,7 @@ const ServerInstance = ({
             {isDefault && is4k && (
               <Badge>{intl.formatMessage(messages.default4k)}</Badge>
             )}
-            {!isDefault && is4k && (
+            {((!isDefault && is4k) || serves4k) && (
               <Badge badgeType="warning">
                 {intl.formatMessage(messages.is4k)}
               </Badge>
@@ -664,6 +678,12 @@ const SettingsServices = () => {
       {editRadarrModal.open && (
         <RadarrModal
           radarr={editRadarrModal.radarr}
+          default4kServer={radarrData?.find(
+            (radarr) =>
+              radarr.isDefault &&
+              radarr.is4k &&
+              radarr.id !== editRadarrModal.radarr?.id
+          )}
           onClose={() => {
             if (!overrideRuleModal.open)
               setEditRadarrModal({ open: false, radarr: null });
@@ -762,9 +782,7 @@ const SettingsServices = () => {
                 />
               ) : (
                 radarrData.some((radarr) => radarr.is4k) &&
-                !radarrData.some(
-                  (radarr) => radarr.isDefault && radarr.is4k
-                ) && (
+                !getDefaultRadarr(radarrData, true) && (
                   <Alert
                     title={intl.formatMessage(messages.noDefault4kServer, {
                       serverType: 'Radarr',
@@ -784,6 +802,7 @@ const SettingsServices = () => {
                   isSSL={radarr.useSsl}
                   isDefault={radarr.isDefault}
                   is4k={radarr.is4k}
+                  serves4k={servesBoth(radarr)}
                   externalUrl={radarr.externalUrl}
                   onEdit={() => setEditRadarrModal({ open: true, radarr })}
                   onDelete={() =>

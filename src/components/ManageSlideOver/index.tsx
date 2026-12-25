@@ -28,6 +28,7 @@ import {
 import { MediaServerType } from '@server/constants/server';
 import type { MediaWatchDataResponse } from '@server/interfaces/api/mediaInterfaces';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
+import { getDefaultRadarr, servesBoth } from '@server/lib/movieCopies';
 import type {
   LidarrSettings,
   RadarrSettings,
@@ -67,6 +68,10 @@ const messages = defineMessages('components.ManageSlideOver', {
     '* This will irreversibly remove all data for this {mediaType}, including any requests. If this item exists in your {mediaServerName} library, the media information will be recreated during the next scan.',
   manageModalRemoveMediaWarning:
     '* This will irreversibly remove this {mediaType} from {arr}, including all files.',
+  removeHdCopyWarning:
+    '* This will irreversibly remove the HD copy of this movie from {arr}, including its file. The 4K copy stays.',
+  remove4kCopyWarning:
+    '* This will irreversibly remove the 4K copy of this movie from {arr}, including its file. The HD copy stays.',
   openarr: 'Open in {arr}',
   removearr: 'Remove from {arr}',
   openarr4k: 'Open in 4K {arr}',
@@ -234,13 +239,10 @@ const ManageSlideOver = ({
   const isDefault4kService = () => {
     if (data.mediaInfo) {
       if (data.mediaInfo.mediaType === MediaType.MOVIE) {
+        const default4kServer = getDefaultRadarr(radarrData ?? [], true);
+
         return (
-          radarrData?.find(
-            (radarr) =>
-              radarr.isDefault &&
-              radarr.is4k &&
-              radarr.id === data.mediaInfo?.serviceId4k
-          ) !== undefined
+          !!default4kServer && default4kServer.id === data.mediaInfo.serviceId4k
         );
       } else {
         return (
@@ -255,6 +257,15 @@ const ManageSlideOver = ({
     }
     return false;
   };
+
+  // The HD and the 4K copy are the same movie on one server
+  const isOneServerForBoth =
+    data.mediaInfo?.mediaType === MediaType.MOVIE &&
+    servesBoth(
+      radarrData?.find((radarr) => radarr.id === data.mediaInfo?.serviceId)
+    ) &&
+    data.mediaInfo.serviceId === data.mediaInfo.serviceId4k &&
+    data.mediaInfo.externalServiceId === data.mediaInfo.externalServiceId4k;
 
   const markAvailable = async (is4k = false) => {
     if (data.mediaInfo) {
@@ -553,7 +564,9 @@ const ManageSlideOver = ({
                       </ConfirmButton>
                       <div className="mt-1 text-xs text-gray-400">
                         {intl.formatMessage(
-                          messages.manageModalRemoveMediaWarning,
+                          isOneServerForBoth
+                            ? messages.removeHdCopyWarning
+                            : messages.manageModalRemoveMediaWarning,
                           {
                             mediaType: intl.formatMessage(mediaTypeMessage),
                             arr: arrName,
@@ -708,7 +721,9 @@ const ManageSlideOver = ({
                         </ConfirmButton>
                         <div className="mt-1 text-xs text-gray-400">
                           {intl.formatMessage(
-                            messages.manageModalRemoveMediaWarning,
+                            isOneServerForBoth
+                              ? messages.remove4kCopyWarning
+                              : messages.manageModalRemoveMediaWarning,
                             {
                               mediaType: intl.formatMessage(mediaTypeMessage),
                               arr: arrName,
