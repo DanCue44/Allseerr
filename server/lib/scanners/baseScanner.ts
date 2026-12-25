@@ -16,6 +16,7 @@ import {
   mergeEpisodeNumbers,
   notifyNewEpisodes,
 } from '@server/lib/episodeNotifications';
+import { servesBoth } from '@server/lib/movieCopies';
 import type { ScanService } from '@server/lib/scanners/scanHealth';
 import scanHealth, { scanServiceName } from '@server/lib/scanners/scanHealth';
 import type { JobId } from '@server/lib/settings';
@@ -1178,7 +1179,9 @@ class BaseScanner<T> {
 
     this.log('Scan starting', 'info', { sessionId });
 
-    this.enable4kMovie = settings.radarr.some((radarr) => radarr.is4k);
+    this.enable4kMovie = settings.radarr.some(
+      (radarr) => radarr.is4k || servesBoth(radarr)
+    );
     if (this.enable4kMovie) {
       this.log(
         'At least one 4K Radarr server was detected. 4K movie detection is now enabled',

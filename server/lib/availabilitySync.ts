@@ -18,6 +18,14 @@ import Media from '@server/entity/Media';
 import MediaRequest from '@server/entity/MediaRequest';
 import type Season from '@server/entity/Season';
 import { User } from '@server/entity/User';
+import type { ProfileKinds } from '@server/lib/movieCopies';
+import {
+  getMovieCopies,
+  getMovieCopyState,
+  servesBoth,
+  takesRequests,
+} from '@server/lib/movieCopies';
+import { loadProfileKinds } from '@server/lib/movieCopyActions';
 import { getLidarrAlbumState } from '@server/lib/scanners/lidarr';
 import type {
   LidarrSettings,
@@ -40,6 +48,8 @@ class AvailabilitySync {
 
   private sonarrSeasonsCache: Record<string, SonarrSeason[]>;
   private radarrServers: RadarrSettings[];
+  // Of the servers that take HD and 4K requests, by server id
+  private profileKinds: Map<number, ProfileKinds>;
   private sonarrServers: SonarrSettings[];
   private lidarrServers: LidarrSettings[];
   private enable4kMovie: boolean;
@@ -59,7 +69,10 @@ class AvailabilitySync {
     this.radarrServers = settings.radarr;
     this.sonarrServers = settings.sonarr;
     this.lidarrServers = settings.lidarr;
-    this.enable4kMovie = this.radarrServers.some((server) => server.is4k);
+    this.profileKinds = new Map();
+    this.enable4kMovie = this.radarrServers.some(
+      (server) => server.is4k || servesBoth(server)
+    );
     this.enable4kShow = this.sonarrServers.some((server) => server.is4k);
 
     try {
@@ -725,8 +738,8 @@ class AvailabilitySync {
 
     // Check for availability in all of the available radarr servers
     // If any find the media, we will assume the media exists
-    for (const server of this.radarrServers.filter(
-      (server) => server.is4k === is4k
+    for (const server of this.radarrServers.filter((server) =>
+      takesRequests(server, is4k)
     )) {
       const radarrAPI = new RadarrAPI({
         apiKey: server.apiKey,
@@ -752,7 +765,17 @@ class AvailabilitySync {
           continue;
         }
 
-        if (radarr && radarr.hasFile) {
+        if (radarr && servesBoth(server)) {
+          // Only the copy that was asked about counts, never the other one
+          const kinds =
+            this.profileKinds.get(server.id) ??
+            (await loadProfileKinds(radarrAPI, server));
+          this.profileKinds.set(server.id, kinds);
+          existsInRadarr = !!getMovieCopyState(
+            getMovieCopies(radarr, kinds),
+            is4k
+          )?.hasFile;
+        } else if (radarr && radarr.hasFile) {
           const resolution =
             radarr?.movieFile?.mediaInfo?.resolution?.split('x');
           const is4kMovie =

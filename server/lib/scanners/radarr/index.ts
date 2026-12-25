@@ -1,8 +1,20 @@
 import type { RadarrMovie } from '@server/api/servarr/radarr';
 import RadarrAPI from '@server/api/servarr/radarr';
-import { MediaStatus, MediaType } from '@server/constants/media';
+import {
+  MediaRequestStatus,
+  MediaStatus,
+  MediaType,
+} from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
+import type { MovieCopyState, ProfileKinds } from '@server/lib/movieCopies';
+import {
+  getMovieCopies,
+  getMovieCopyState,
+  servesBoth,
+  takesRequests,
+} from '@server/lib/movieCopies';
+import { loadProfileKinds } from '@server/lib/movieCopyActions';
 import type {
   RunnableScanner,
   StatusBase,
@@ -26,6 +38,8 @@ class RadarrScanner
   private servers: RadarrSettings[];
   private currentServer: RadarrSettings;
   private radarrApi: RadarrAPI;
+  // Only for a server that takes HD and 4K requests
+  private profileKinds?: ProfileKinds;
   private scannedTmdbIds: Set<number> = new Set();
   private scanned4kTmdbIds: Set<number> = new Set();
   // Distinct from the scanned sets, which also include unmonitored titles.
@@ -88,19 +102,25 @@ class RadarrScanner
             url: RadarrAPI.buildUrl(server, '/api/v3'),
           });
 
+          this.profileKinds = servesBoth(server)
+            ? await loadProfileKinds(this.radarrApi, server)
+            : undefined;
           this.items = await this.radarrApi.getMovies();
 
-          const server4k = this.enable4kMovie && server.is4k;
-          if (server4k) {
+          const scans4k = this.enable4kMovie && takesRequests(server, true);
+          const scansStandard = !this.enable4kMovie || !server.is4k;
+          if (scans4k) {
             this.didScan4k = true;
-          } else {
+          }
+          if (scansStandard) {
             this.didScanStandard = true;
           }
 
           if (this.items.length === 0) {
-            if (server4k) {
+            if (scans4k) {
               this.server4kReturnedEmpty = true;
-            } else {
+            }
+            if (scansStandard) {
               this.serverReturnedEmpty = true;
             }
             this.log(
@@ -123,7 +143,7 @@ class RadarrScanner
         .filter((s) => !this.enable4kMovie || !s.is4k)
         .every((s) => s.syncEnabled);
       const all4kScanned = this.servers
-        .filter((s) => this.enable4kMovie && s.is4k)
+        .filter((s) => this.enable4kMovie && takesRequests(s, true))
         .every((s) => s.syncEnabled);
 
       if (!allStandardScanned) {
@@ -160,14 +180,40 @@ class RadarrScanner
   }
 
   private async processRadarrMovie(radarrMovie: RadarrMovie): Promise<void> {
-    const server4k = this.enable4kMovie && this.currentServer.is4k;
+    if (!this.profileKinds) {
+      await this.processRadarrCopy(
+        radarrMovie,
+        this.enable4kMovie && this.currentServer.is4k,
+        radarrMovie
+      );
+      return;
+    }
+
+    // One server for HD and 4K: a copy that is not there is not reported, as
+    // the server it would be on does not report it either
+    const copies = getMovieCopies(radarrMovie, this.profileKinds);
+
+    for (const is4k of [false, true]) {
+      const state = getMovieCopyState(copies, is4k);
+
+      if (state) {
+        await this.processRadarrCopy(radarrMovie, is4k, state);
+      }
+    }
+  }
+
+  private async processRadarrCopy(
+    radarrMovie: RadarrMovie,
+    server4k: boolean,
+    { hasFile, monitored }: MovieCopyState
+  ): Promise<void> {
     if (server4k) {
       this.scanned4kTmdbIds.add(radarrMovie.tmdbId);
     } else {
       this.scannedTmdbIds.add(radarrMovie.tmdbId);
     }
 
-    const processing = !radarrMovie.hasFile && radarrMovie.monitored;
+    const processing = !hasFile && monitored;
     if (processing) {
       if (server4k) {
         this.processing4kTmdbIds.add(radarrMovie.tmdbId);
@@ -184,7 +230,7 @@ class RadarrScanner
         externalServiceSlug: radarrMovie.titleSlug,
         title: radarrMovie.title,
         processing,
-        hasFile: radarrMovie.hasFile,
+        hasFile,
       });
     } catch (e) {
       this.log('Failed to process Radarr media', 'error', {
@@ -195,12 +241,15 @@ class RadarrScanner
   }
 
   private async existsInAnyServer(
-    tmdbId: number,
+    media: Media,
     is4k: boolean
   ): Promise<boolean> {
+    const { tmdbId } = media;
     const servers = this.servers.filter(
       (server) =>
-        server.syncEnabled && (this.enable4kMovie && server.is4k) === is4k
+        server.syncEnabled &&
+        ((this.enable4kMovie && server.is4k) === is4k ||
+          (is4k && servesBoth(server)))
     );
 
     for (const server of servers) {
@@ -209,9 +258,26 @@ class RadarrScanner
           apiKey: server.apiKey,
           url: RadarrAPI.buildUrl(server, '/api/v3'),
         });
-        const movies = await api.getLibraryMoviesByTmdbId(tmdbId);
+        const movie = (await api.getLibraryMoviesByTmdbId(tmdbId)).find(
+          (movie) => movie.tmdbId === tmdbId
+        );
 
-        if (movies.some((movie) => movie.tmdbId === tmdbId)) {
+        if (!movie) {
+          continue;
+        }
+        if (!servesBoth(server)) {
+          return true;
+        }
+
+        const copies = getMovieCopies(
+          movie,
+          await loadProfileKinds(api, server)
+        );
+
+        if (
+          getMovieCopyState(copies, is4k) ||
+          (!is4k && this.isOnlyCopyForHdRequest(media, copies.length))
+        ) {
           return true;
         }
       } catch (e) {
@@ -227,6 +293,24 @@ class RadarrScanner
     return false;
   }
 
+  /**
+   * A request from before the server took 4K requests too can have a 4K
+   * profile. The one copy that is there came from it, so it is not declined.
+   */
+  private isOnlyCopyForHdRequest(media: Media, copyCount: number): boolean {
+    const isOpen = ({ status }: { status: MediaRequestStatus }) =>
+      status === MediaRequestStatus.APPROVED;
+
+    return (
+      copyCount === 1 &&
+      media.requests.some((request) => !request.is4k && isOpen(request)) &&
+      !media.requests.some(
+        (request) =>
+          request.is4k && request.status !== MediaRequestStatus.DECLINED
+      )
+    );
+  }
+
   private async cleanupOrphanedMovies(): Promise<void> {
     const mediaRepository = getRepository(Media);
 
@@ -238,7 +322,7 @@ class RadarrScanner
 
       for (const media of processingMovies) {
         if (!this.scannedTmdbIds.has(media.tmdbId)) {
-          if (await this.existsInAnyServer(media.tmdbId, false)) {
+          if (await this.existsInAnyServer(media, false)) {
             continue;
           }
 
@@ -269,7 +353,7 @@ class RadarrScanner
 
       for (const media of processing4kMovies) {
         if (!this.scanned4kTmdbIds.has(media.tmdbId)) {
-          if (await this.existsInAnyServer(media.tmdbId, true)) {
+          if (await this.existsInAnyServer(media, true)) {
             continue;
           }
 
