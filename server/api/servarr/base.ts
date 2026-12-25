@@ -132,6 +132,8 @@ export interface ServarrHistoryRecord {
   downloadId?: string | null;
   sourceTitle?: string;
   movieId?: number;
+  // The copy of the movie, on a Radarr server that can keep several
+  movieVersionId?: number | null;
   seriesId?: number;
   episodeId?: number;
   albumId?: number;

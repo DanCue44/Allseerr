@@ -19,6 +19,7 @@ import {
   emptyBlockedGenres,
   normalizeBlockedGenres,
 } from '@server/lib/genreBlock';
+import { getDefaultRadarr } from '@server/lib/movieCopies';
 import { Permission } from '@server/lib/permissions';
 import type { PrivateBooksSettings } from '@server/lib/privateBooks/rules';
 import { normalizePrivateBooksSettings } from '@server/lib/privateBooks/rules';
@@ -363,6 +364,12 @@ export interface DVRSettings {
 
 export interface RadarrSettings extends DVRSettings {
   minimumAvailability: string;
+  // A server that can keep several copies of a movie takes the 4K requests
+  // too. Left out for every other server, and is4k stays false, so a version
+  // without this setting sees a normal server. See lib/movieCopies.
+  serves4k?: boolean;
+  active4kProfileId?: number;
+  active4kProfileName?: string;
 }
 
 export interface LidarrSettings extends DVRSettings {
@@ -1452,9 +1459,7 @@ class Settings {
         : undefined,
       jellyfinExternalHost: this.data.jellyfin.externalHostname,
       jellyfinForgotPasswordUrl: this.data.jellyfin.jellyfinForgotPasswordUrl,
-      movie4kEnabled: this.data.radarr.some(
-        (radarr) => radarr.is4k && radarr.isDefault
-      ),
+      movie4kEnabled: !!getDefaultRadarr(this.data.radarr, true),
       series4kEnabled: this.data.sonarr.some(
         (sonarr) => sonarr.is4k && sonarr.isDefault
       ),

@@ -1,6 +1,10 @@
 import logger from '@server/logger';
 import type { AxiosResponse } from 'axios';
-import type { ServarrHistoryRecord, ServarrRelease } from './base';
+import type {
+  QualityProfile,
+  ServarrHistoryRecord,
+  ServarrRelease,
+} from './base';
 import ServarrBase, { getArrErrorMessage, libraryTimeout } from './base';
 
 export interface RadarrMovieOptions {
@@ -14,6 +18,55 @@ export interface RadarrMovieOptions {
   tmdbId: number;
   monitored?: boolean;
   searchNow?: boolean;
+  // Further copies to add with the movie, on a server that can keep several
+  versions?: { qualityProfileId: number; monitored: boolean }[];
+}
+
+/**
+ * Another copy of a movie next to its first one, on a server that can keep
+ * several copies of a movie. The movie itself is the first copy.
+ */
+export interface RadarrMovieVersion {
+  id: number;
+  movieId: number;
+  edition?: string | null;
+  qualityProfileId: number;
+  monitored: boolean;
+  hasFile: boolean;
+  movieFileId?: number;
+  movieFile?: RadarrMovie['movieFile'];
+}
+
+interface QualityProfileQuality {
+  name?: string;
+  resolution?: number;
+}
+
+export interface RadarrQualityProfile extends QualityProfile {
+  items?: {
+    allowed?: boolean;
+    quality?: QualityProfileQuality;
+    // A group of qualities, allowed or not as one
+    items?: { quality?: QualityProfileQuality }[];
+  }[];
+}
+
+/**
+ * What a server that can keep several copies of a movie does for 4K ones
+ */
+export interface RadarrFourKConfig {
+  // 0 when the server has no profile for 4K copies
+  qualityProfileId: number;
+  // Where 4K copies get a folder of their own, empty for next to the other
+  folder?: string;
+}
+
+export interface RadarrQueueFields {
+  movieId: number;
+  // The copy a download was grabbed for, 0 for the first one. Left out when
+  // the movie has one copy, or when nobody grabbed it there.
+  movieVersionId?: number | null;
+  quality?: { quality?: { name?: string; resolution?: number } };
 }
 
 export interface RadarrMovie {
@@ -31,9 +84,16 @@ export interface RadarrMovie {
   added: string;
   hasFile: boolean;
   tags: number[];
+  // The cut the first copy is limited to, empty for any
+  edition?: string | null;
+  // The copies next to the first one. Left out when there are none.
+  versions?: RadarrMovieVersion[];
   movieFile?: {
     id: number;
     movieId: number;
+    // The copy the file is of, 0 for the first one. When only another copy
+    // has a file, the movie shows that one.
+    movieVersionId?: number;
     relativePath?: string;
     path?: string;
     size: number;
@@ -88,7 +148,7 @@ export interface RadarrCalendarMovie extends RadarrMovie {
   }[];
 }
 
-class RadarrAPI extends ServarrBase<{ movieId: number }> {
+class RadarrAPI extends ServarrBase<RadarrQueueFields> {
   constructor({ url, apiKey }: { url: string; apiKey: string }) {
     super({ url, apiKey, cacheName: 'radarr', apiName: 'Radarr' });
   }
@@ -278,36 +338,7 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
         return movie;
       }
 
-      const response = await this.axios.post<RadarrMovie>(`/movie`, {
-        title: options.title,
-        qualityProfileId: options.qualityProfileId,
-        profileId: options.profileId,
-        titleSlug: options.tmdbId.toString(),
-        minimumAvailability: options.minimumAvailability,
-        tmdbId: options.tmdbId,
-        year: options.year,
-        rootFolderPath: options.rootFolderPath,
-        monitored: options.monitored,
-        tags: options.tags,
-        addOptions: {
-          searchForMovie: options.searchNow,
-        },
-      });
-
-      if (response.data.id) {
-        logger.info('Radarr accepted request', { label: 'Radarr' });
-        logger.debug('Radarr add details', {
-          label: 'Radarr',
-          movie: response.data,
-        });
-      } else {
-        logger.error('Failed to add movie to Radarr', {
-          label: 'Radarr',
-          options,
-        });
-        throw new Error('Failed to add movie to Radarr');
-      }
-      return response.data;
+      return await this.createMovie(options);
     } catch (e) {
       logger.error(
         'Failed to add movie to Radarr. This might happen if the movie already exists, in which case you can safely ignore this error.',
@@ -321,6 +352,163 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
       throw new Error('Failed to add movie to Radarr', { cause: e });
     }
   };
+
+  /**
+   * Adds a movie that is not in the library yet
+   */
+  public async createMovie(options: RadarrMovieOptions): Promise<RadarrMovie> {
+    const response = await this.axios.post<RadarrMovie>(`/movie`, {
+      title: options.title,
+      qualityProfileId: options.qualityProfileId,
+      profileId: options.profileId,
+      titleSlug: options.tmdbId.toString(),
+      minimumAvailability: options.minimumAvailability,
+      tmdbId: options.tmdbId,
+      year: options.year,
+      rootFolderPath: options.rootFolderPath,
+      monitored: options.monitored,
+      tags: options.tags,
+      addOptions: {
+        searchForMovie: options.searchNow,
+      },
+      ...(options.versions && { versions: options.versions }),
+    });
+
+    if (response.data.id) {
+      logger.info('Radarr accepted request', { label: 'Radarr' });
+      logger.debug('Radarr add details', {
+        label: 'Radarr',
+        movie: response.data,
+      });
+    } else {
+      logger.error('Failed to add movie to Radarr', {
+        label: 'Radarr',
+        options,
+      });
+      throw new Error('Failed to add movie to Radarr');
+    }
+    return response.data;
+  }
+
+  /**
+   * The quality profiles with the qualities they take, as they are now
+   */
+  public async getQualityProfiles(): Promise<RadarrQualityProfile[]> {
+    try {
+      const response =
+        await this.axios.get<RadarrQualityProfile[]>('/qualityprofile');
+
+      return response.data;
+    } catch (e) {
+      throw new Error(
+        `[Radarr] Failed to retrieve quality profiles: ${e.message}`,
+        { cause: e }
+      );
+    }
+  }
+
+  /**
+   * How the server keeps a 4K copy next to another one, undefined for a
+   * server with one copy per movie, which does not know the address
+   */
+  public async getFourKConfig(): Promise<RadarrFourKConfig | undefined> {
+    try {
+      const response = await this.axios.get<RadarrFourKConfig>('/config/fourk');
+
+      return typeof response.data?.qualityProfileId === 'number'
+        ? response.data
+        : undefined;
+    } catch (e) {
+      if (e?.response?.status === 404) {
+        return undefined;
+      }
+      throw new Error(
+        `[Radarr] Failed to retrieve the 4K settings: ${getArrErrorMessage(e)}`,
+        { cause: e }
+      );
+    }
+  }
+
+  /**
+   * Adds a copy next to the ones a movie has and returns its id. A server
+   * that has the same copy already answers with a conflict, then there is
+   * nothing to add and the answer is undefined.
+   */
+  public async addMovieVersion(version: {
+    movieId: number;
+    qualityProfileId: number;
+    edition?: string | null;
+    monitored: boolean;
+  }): Promise<number | undefined> {
+    try {
+      const response = await this.axios.post<RadarrMovieVersion>(
+        '/movieversion',
+        version
+      );
+
+      return response.data.id;
+    } catch (e) {
+      if (e?.response?.status === 409) {
+        return undefined;
+      }
+      if (e?.response?.status === 404) {
+        throw new Error('[Radarr] This server keeps one copy of a movie', {
+          cause: e,
+        });
+      }
+      throw new Error(
+        `[Radarr] Failed to add another copy of the movie: ${getArrErrorMessage(e)}`,
+        { cause: e }
+      );
+    }
+  }
+
+  /**
+   * Turns monitoring of copies next to the first one on or off
+   */
+  public async setMovieVersionsMonitored(
+    movieVersionIds: number[],
+    monitored: boolean
+  ): Promise<void> {
+    if (movieVersionIds.length === 0) {
+      return;
+    }
+
+    await this.axios.put('/movieversion/monitor', {
+      movieVersionIds,
+      monitored,
+    });
+  }
+
+  /**
+   * Removes one copy next to the first one, with its file
+   */
+  public async removeMovieVersion(movieVersionId: number): Promise<void> {
+    try {
+      await this.axios.delete(`/movieversion/${movieVersionId}`, {
+        params: { deleteFiles: true },
+      });
+    } catch (e) {
+      if (e?.response?.status !== 404) {
+        throw e;
+      }
+    }
+  }
+
+  /**
+   * Changes settings of the movie, which are those of its first copy, and
+   * adds tags. The other copies keep theirs.
+   */
+  public async editMovie(
+    movieId: number,
+    changes: { monitored?: boolean; qualityProfileId?: number; tags?: number[] }
+  ): Promise<void> {
+    await this.axios.put('/movie/editor', {
+      movieIds: [movieId],
+      ...changes,
+      ...(changes.tags && { applyTags: 'add' }),
+    });
+  }
 
   /**
    * Turns monitoring of movies on or off, so Radarr stops (or starts)
@@ -337,14 +525,22 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
     await this.axios.put('/movie/editor', { movieIds, monitored });
   }
 
-  public async searchMovie(movieId: number): Promise<void> {
+  // movieVersionId: only this copy of the movie, 0 for the first one
+  public async searchMovie(
+    movieId: number,
+    movieVersionId?: number
+  ): Promise<void> {
     logger.info('Executing movie search command', {
       label: 'Radarr API',
       movieId,
+      ...(movieVersionId !== undefined && { movieVersionId }),
     });
 
     try {
-      await this.runCommand('MoviesSearch', { movieIds: [movieId] });
+      await this.runCommand('MoviesSearch', {
+        movieIds: [movieId],
+        ...(movieVersionId !== undefined && { movieVersionId }),
+      });
     } catch (e) {
       logger.error(
         'Something went wrong while executing Radarr movie search.',
@@ -356,6 +552,7 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
       );
     }
   }
+
   public removeMovie = async (tmdbId: number): Promise<void> => {
     const { id, title } = await this.getMovieByTmdbId(tmdbId);
 
@@ -385,8 +582,14 @@ class RadarrAPI extends ServarrBase<{ movieId: number }> {
     }
   };
 
-  public async getReleases(movieId: number): Promise<ServarrRelease[]> {
-    return this.fetchReleases<ServarrRelease[]>({ movieId });
+  public async getReleases(
+    movieId: number,
+    movieVersionId?: number
+  ): Promise<ServarrRelease[]> {
+    return this.fetchReleases<ServarrRelease[]>({
+      movieId,
+      ...(movieVersionId !== undefined && { movieVersionId }),
+    });
   }
 
   public async getMovieHistory(
