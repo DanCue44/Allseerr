@@ -187,12 +187,25 @@ const writePrivate = async (file: string, content: string): Promise<void> => {
   await fs.writeFile(file, content, { mode: 0o600, flag: 'wx' });
 };
 
+/** What a line that was pasted again, or too late, runs. It holds nothing. */
+const USED_SCRIPT = `#!/bin/bash
+echo
+echo 'This line was used already, or it is too old. Nothing was changed.'
+echo 'Allseerr shows how it went, and gives you a new line when you need one.'
+echo
+`;
+
+/** Takes the script with the keys away, and leaves that one in its place */
+const retireScript = (): Promise<void> =>
+  writePrivate(scriptPath(), USED_SCRIPT);
+
 const removeFiles = async (id: string): Promise<void> => {
-  await Promise.all(
-    [scriptPath(), reportPath(id), path.join(installFolder(), RUN_FILE)].map(
-      (file) => fs.rm(file, { force: true })
-    )
-  );
+  await Promise.all([
+    retireScript(),
+    ...[reportPath(id), path.join(installFolder(), RUN_FILE)].map((file) =>
+      fs.rm(file, { force: true })
+    ),
+  ]);
 };
 
 /** Anything an earlier run left in the folder, whatever happened to it */
@@ -356,7 +369,7 @@ const look = async (run: InstallRun, now = Date.now()): Promise<void> => {
     await cleanUp(run);
   } else if (now > run.expiresAt && run.keys) {
     // The keys stay in memory for as long as this run needs them
-    await fs.rm(scriptPath(), { force: true });
+    await retireScript();
     await fs.rm(path.join(installFolder(), RUN_FILE), { force: true });
   }
 };

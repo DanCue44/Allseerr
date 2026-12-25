@@ -64,6 +64,23 @@ afterEach(async () => {
   }
 });
 
+/** Pasted again, the line says so and does nothing. No key is left. */
+const onlyTheUsedLineIsLeft = () => {
+  assert.deepEqual(readdirSync(installFolder()), ['install.sh']);
+  assert.equal(mode(file('install.sh')), 0o600);
+  const left = readFileSync(file('install.sh'), 'utf8');
+  assert.doesNotMatch(left, /[0-9a-f]{32}/);
+  // Without a path there is nothing it could run
+  const { status, stdout, stderr } = spawnSync('/bin/bash', [], {
+    input: left,
+    env: { ...process.env, PATH: '' },
+    encoding: 'utf8',
+  });
+  assert.equal(status, 0);
+  assert.match(stdout, /used already[^]*Nothing was changed/);
+  assert.equal(stderr, '');
+};
+
 describe('one install', () => {
   it('writes files only Allseerr can read, and deletes them at the end', async () => {
     const run = await start();
@@ -103,7 +120,7 @@ describe('one install', () => {
         ['radarr', 'failed', 'download', 'http://10.20.0.5:7878'],
       ]
     );
-    assert.deepEqual(readdirSync(installFolder()), []);
+    onlyTheUsedLineIsLeft();
     assert.equal(run.keys, undefined);
     assert.equal(run.login, undefined);
   });
@@ -162,7 +179,7 @@ describe('one install', () => {
     await start();
     await dropInstallRun();
     assert.equal(await getInstallRun(), undefined);
-    assert.deepEqual(readdirSync(installFolder()), []);
+    onlyTheUsedLineIsLeft();
   });
 
   it('refuses a plan with a problem, and one without a login', async () => {
@@ -179,7 +196,7 @@ describe('one install', () => {
     const run = await start();
     run.expiresAt = Date.now() - 1;
     assert.equal(await stateOf(), 'expired');
-    assert.deepEqual(readdirSync(installFolder()), []);
+    onlyTheUsedLineIsLeft();
     assert.equal(run.login, undefined);
   });
 
@@ -188,8 +205,13 @@ describe('one install', () => {
     says(run, 'running 1', 'folders', 'started nzbget', 'downloading radarr');
     run.expiresAt = Date.now() - 1;
     assert.equal(await stateOf(), 'installing');
-    assert.deepEqual(readdirSync(installFolder()), [`report-${run.id}`]);
+    assert.deepEqual(readdirSync(installFolder()).sort(), [
+      'install.sh',
+      `report-${run.id}`,
+    ]);
     assert.ok(run.keys);
+    const left = readFileSync(file('install.sh'), 'utf8');
+    Object.values(run.keys).forEach((key) => assert.ok(!left.includes(key)));
   });
 
   it('goes on with what has started when the installer is gone', async () => {
@@ -252,7 +274,7 @@ describe('a stopped install', () => {
       'stopped taken'
     );
     assert.equal(await stateOf(), 'stopped');
-    assert.deepEqual(readdirSync(installFolder()), []);
+    onlyTheUsedLineIsLeft();
 
     const proposal = proposeInstall(run);
     assert.deepEqual(
