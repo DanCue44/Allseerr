@@ -1488,7 +1488,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
             // leaves an unmonitored artist's albums out of Wanted/Missing
             monitor: 'unknown',
             albumsToMonitor: [media.mbId],
-            searchForMissingAlbums: false,
+            // Lidarr only searches a new artist's albums after its first scan
+            // when this is set, and leaves searchForNewAlbum to the next daily
+            // refresh. It searches monitored albums, so just the requested one
+            searchForMissingAlbums: !lidarrSettings.preventSearch,
           },
         },
         addOptions: {

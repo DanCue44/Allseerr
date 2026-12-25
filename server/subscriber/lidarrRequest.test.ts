@@ -245,6 +245,8 @@ describe('POST /request (music)', () => {
       ALBUM_MBID,
     ]);
     assert.strictEqual(options.addOptions.searchForNewAlbum, true);
+    // A new artist's album is not searched until the next refresh without it
+    assert.strictEqual(options.artist.addOptions.searchForMissingAlbums, true);
 
     await waitFor(async () => {
       const media = await getRepository(Media).findOneOrFail({
@@ -297,6 +299,7 @@ describe('POST /request (music)', () => {
     assert.strictEqual(options.artist.rootFolderPath, '/music/lossless');
     assert.deepStrictEqual(options.artist.tags, [3, 9]);
     assert.strictEqual(options.addOptions.searchForNewAlbum, false);
+    assert.strictEqual(options.artist.addOptions.searchForMissingAlbums, false);
     assert.strictEqual(createdTags.length, 1);
     assert.match(createdTags[0], /^1-/);
   });
