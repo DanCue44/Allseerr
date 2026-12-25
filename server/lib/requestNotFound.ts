@@ -15,7 +15,11 @@ import {
   getRequestDownloadKey,
   getRequestStatusKey,
 } from '@server/lib/bookRequests';
-import { getMediaServiceSettings } from '@server/lib/mediaFiles';
+import {
+  getMediaServiceSettings,
+  getMovieServerForBoth,
+} from '@server/lib/mediaFiles';
+import { stopMovieCopy } from '@server/lib/movieCopyActions';
 import { Notification } from '@server/lib/notifications';
 import type {
   RequestNotFoundMediaType,
@@ -176,10 +180,22 @@ export const stopSearching = async (
           return false;
         }
 
-        await new RadarrAPI({
+        const radarr = new RadarrAPI({
           apiKey: server.apiKey,
           url: RadarrAPI.buildUrl(server, '/api/v3'),
-        }).setMoviesMonitored([movieId], false);
+        });
+        const sharedServer = getMovieServerForBoth(media, request.is4k);
+
+        if (sharedServer) {
+          return await stopMovieCopy(
+            radarr,
+            sharedServer,
+            movieId,
+            request.is4k
+          );
+        }
+
+        await radarr.setMoviesMonitored([movieId], false);
         return true;
       }
       case MediaType.TV: {

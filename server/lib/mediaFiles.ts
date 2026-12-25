@@ -5,6 +5,8 @@ import SonarrAPI from '@server/api/servarr/sonarr';
 import { MediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
 import type { MediaFileInfo } from '@server/interfaces/api/mediaInterfaces';
+import { getDefaultRadarr, servesBoth } from '@server/lib/movieCopies';
+import { getCopiesOf } from '@server/lib/movieCopyActions';
 import type { RadarrSettings, SonarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 
@@ -113,7 +115,28 @@ export const getMediaServiceSettings = (
     }
   }
 
-  return servers.find((s) => s.isDefault && s.is4k === is4k);
+  return media.mediaType === MediaType.MOVIE
+    ? getDefaultRadarr(settings.radarr, is4k)
+    : servers.find((s) => s.isDefault && s.is4k === is4k);
+};
+
+/**
+ * The server that holds the HD or the 4K copy of a movie, when it is one that
+ * takes HD and 4K requests. Undefined when the copy is on any other server.
+ */
+export const getMovieServerForBoth = (
+  media: Media,
+  is4k: boolean
+): RadarrSettings | undefined => {
+  if (media.mediaType !== MediaType.MOVIE) {
+    return undefined;
+  }
+
+  const server = getMediaServiceSettings(media, is4k) as
+    | RadarrSettings
+    | undefined;
+
+  return servesBoth(server) ? server : undefined;
 };
 
 /**
@@ -144,6 +167,21 @@ export const getMediaFiles = async (
       apiKey: serviceSettings.apiKey,
       url: RadarrAPI.buildUrl(serviceSettings, '/api/v3'),
     });
+    const sharedServer = getMovieServerForBoth(media, is4k);
+
+    if (sharedServer) {
+      const copies = await getCopiesOf(
+        radarr,
+        sharedServer,
+        externalServiceId,
+        is4k
+      );
+
+      return copies.flatMap(({ file }) =>
+        file ? [normalizeMovieFile(file, includePath)] : []
+      );
+    }
+
     const movie = await radarr.getMovie({ id: externalServiceId });
 
     return movie.movieFile

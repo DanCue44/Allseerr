@@ -12,6 +12,16 @@ import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { removeBookFromChaptarr } from '@server/lib/chaptarrRequests';
+import {
+  getMediaServiceSettings,
+  getMovieServerForBoth,
+} from '@server/lib/mediaFiles';
+import {
+  createRadarr,
+  hasSeveralCopies,
+  removeMovieCopy,
+} from '@server/lib/movieCopyActions';
+import type { RadarrSettings } from '@server/lib/settings';
 import { getDefaultChaptarr, getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 
@@ -126,6 +136,36 @@ const removeBookFromChaptarrServer = async (
 };
 
 /**
+ * The server of a movie whose HD and 4K copy are the same movie there, from
+ * when it still took both kinds of requests. Removing the movie would take
+ * the other copy along.
+ */
+const findFormerServerForBoth = async (
+  media: Media,
+  is4k: boolean
+): Promise<RadarrSettings | undefined> => {
+  const { serviceId, serviceId4k, externalServiceId, externalServiceId4k } =
+    media;
+
+  if (
+    typeof serviceId !== 'number' ||
+    !externalServiceId ||
+    serviceId !== serviceId4k ||
+    externalServiceId !== externalServiceId4k
+  ) {
+    return undefined;
+  }
+
+  const server = getMediaServiceSettings(media, is4k) as
+    | RadarrSettings
+    | undefined;
+
+  return server && (await hasSeveralCopies(server, media.tmdbId))
+    ? server
+    : undefined;
+};
+
+/**
  * Removes a title and its files from the Radarr or Sonarr server that
  * holds it, then marks the media as deleted. Albums are removed from Lidarr
  * and books from Chaptarr or LazyLibrarian, for books only the given
@@ -166,6 +206,25 @@ export const removeMediaFromService = async (
   }
 
   const isMovie = media.mediaType === MediaType.MOVIE;
+
+  if (isMovie) {
+    const movieServer =
+      getMovieServerForBoth(media, is4k) ??
+      (await findFormerServerForBoth(media, is4k));
+
+    if (movieServer) {
+      await removeMovieCopy(
+        createRadarr(movieServer),
+        movieServer,
+        media.tmdbId,
+        is4k
+      );
+      media[is4k ? 'status4k' : 'status'] = MediaStatus.DELETED;
+      media.resetServiceData(is4k);
+      await mediaRepository.save(media);
+      return;
+    }
+  }
 
   let serviceSettings;
   if (isMovie) {

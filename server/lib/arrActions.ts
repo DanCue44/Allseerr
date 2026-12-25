@@ -49,8 +49,14 @@ import {
   matchChaptarrLibraryBook,
   prepareChaptarrBookSearch,
 } from '@server/lib/chaptarrRequests';
-import { getMediaServiceSettings } from '@server/lib/mediaFiles';
+import {
+  getMediaServiceSettings,
+  getMovieServerForBoth,
+} from '@server/lib/mediaFiles';
+import { getMainMovieCopy, getMovieCopies } from '@server/lib/movieCopies';
+import { loadProfileKinds } from '@server/lib/movieCopyActions';
 import { Permission } from '@server/lib/permissions';
+import type { RadarrSettings } from '@server/lib/settings';
 import { getDefaultChaptarr, getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { IsNull } from 'typeorm';
@@ -381,6 +387,12 @@ const resolveRadarr = async (media: Media, is4k: boolean): Promise<ArrItem> => {
   }
 
   const movieId = movie.id;
+  const sharedServer = getMovieServerForBoth(media, is4k);
+
+  if (sharedServer) {
+    return resolveMovieCopy(radarr, sharedServer, movie, is4k, serviceName);
+  }
+
   const movieFile = movie.movieFile;
 
   return {
@@ -402,6 +414,64 @@ const resolveRadarr = async (media: Media, is4k: boolean): Promise<ArrItem> => {
     },
     getGrabs: async () => pickGrabs(await radarr.getMovieHistory(movieId)),
     getHistory: () => radarr.getMovieHistory(movieId),
+    getQueue: () => radarr.getQueueRecords<GrabQueueRecord>(),
+    markFailed: (historyId) => radarr.markHistoryFailed(historyId),
+  };
+};
+
+/**
+ * The HD or the 4K copy of a movie on a server that has both. A movie with
+ * one copy is asked about without naming the copy, as on any server.
+ */
+const resolveMovieCopy = async (
+  radarr: RadarrAPI,
+  server: RadarrSettings,
+  movie: RadarrMovie,
+  is4k: boolean,
+  serviceName: string
+): Promise<ArrItem> => {
+  const copies = getMovieCopies(movie, await loadProfileKinds(radarr, server));
+  const copy = getMainMovieCopy(copies, is4k);
+
+  if (!copy) {
+    throw new ArrActionError(404, `This movie is not in ${serviceName}.`);
+  }
+
+  const movieId = movie.id;
+  const { file, versionId } = copy;
+  const movieVersionId = copies.length > 1 ? versionId : undefined;
+  const version = movieVersionId !== undefined && { movieVersionId };
+  const getHistory = async () => {
+    const history = await radarr.getMovieHistory(movieId);
+
+    // An event without a copy is about the first one
+    return movieVersionId === undefined
+      ? history
+      : history.filter(
+          (record) => (record.movieVersionId ?? 0) === movieVersionId
+        );
+  };
+
+  return {
+    service: 'radarr',
+    serviceName,
+    title: movie.title,
+    hasFile: copy.hasFile,
+    unavailable: {},
+    search: () =>
+      radarr.startSearch('MoviesSearch', { movieIds: [movieId], ...version }),
+    getReleases: async () =>
+      normalizeReleases(await radarr.getReleases(movieId, movieVersionId)),
+    grab: ({ guid, indexerId }) =>
+      radarr.grabRelease({ guid, indexerId, movieId, ...version }),
+    getFileIds: async () => (file ? [file.id] : []),
+    deleteFiles: async (fileIds) => {
+      for (const fileId of fileIds) {
+        await radarr.deleteMovieFile(fileId);
+      }
+    },
+    getGrabs: async () => pickGrabs(await getHistory()),
+    getHistory,
     getQueue: () => radarr.getQueueRecords<GrabQueueRecord>(),
     markFailed: (historyId) => radarr.markHistoryFailed(historyId),
   };
