@@ -81,6 +81,7 @@ import {
   getEffectiveBlockedGenres,
   parseGenreList,
 } from '@server/lib/genreBlock';
+import { servesBoth } from '@server/lib/movieCopies';
 import { getMusicNotificationDetails } from '@server/lib/musicNotifications';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import overrideRules, {
@@ -527,7 +528,11 @@ export class MediaRequest {
         : settings.sonarr
       ).some(
         (server) =>
-          server.id === requestBody.serverId && server.is4k === requestBody.is4k
+          server.id === requestBody.serverId &&
+          (server.is4k === requestBody.is4k ||
+            (requestBody.mediaType === MediaType.MOVIE &&
+              !!requestBody.is4k &&
+              servesBoth(server)))
       )
         ? requestBody.serverId
         : undefined;

@@ -8,7 +8,15 @@ import { MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import OverrideRule from '@server/entity/OverrideRule';
 import type { User } from '@server/entity/User';
+import type { ProfileKinds } from '@server/lib/movieCopies';
+import {
+  getDefaultRadarr,
+  servesBoth,
+  takesRequests,
+} from '@server/lib/movieCopies';
+import { createRadarr, loadProfileKinds } from '@server/lib/movieCopyActions';
 import { getSettings } from '@server/lib/settings';
+import logger from '@server/logger';
 
 export type OverrideRulesResult = {
   rootFolder: string | null;
@@ -136,12 +144,37 @@ function getDefaultServiceId(
   mediaType: MediaType,
   is4k: boolean
 ): number | undefined {
+  if (mediaType === MediaType.MOVIE) {
+    return getDefaultRadarr(getSettings().radarr, is4k)?.id;
+  }
+
   // Lidarr servers have no 4K variant
   return getServices(mediaType).find(
     (service) =>
       (mediaType === MediaType.MUSIC || service.is4k === is4k) &&
       service.isDefault
   )?.id;
+}
+
+/**
+ * What the profiles of a movie server are for, when it takes HD and 4K
+ * requests and one of its rules sets a profile. Undefined otherwise.
+ */
+async function getProfileKinds(
+  mediaType: MediaType,
+  serviceId: number | undefined,
+  rules: OverrideRule[]
+): Promise<ProfileKinds | undefined> {
+  const server =
+    mediaType === MediaType.MOVIE
+      ? getSettings().radarr.find((radarr) => radarr.id === serviceId)
+      : undefined;
+
+  return server &&
+    servesBoth(server) &&
+    rules.some((rule) => rule.profileId || rule.autoApprove)
+    ? loadProfileKinds(createRadarr(server), server)
+    : undefined;
 }
 
 async function overrideRules({
@@ -175,12 +208,31 @@ async function overrideRules({
           where: { [serviceIdField]: serviceId },
         });
 
-  const appliedOverrideRules = rules.filter(
+  const matchingRules = rules.filter(
     (rule) =>
       // Rules that only auto-approve have no settings to apply
       (rule.rootFolder || rule.profileId || rule.tags) &&
       matchesOverrideRule(rule, { mediaType, tmdbMedia, requestUser })
   );
+  const kinds = await getProfileKinds(
+    mediaType,
+    serviceId,
+    matchingRules
+  ).catch((e) => {
+    logger.warn(
+      'Could not tell which override rules are for 4K, using those without a quality profile',
+      { label: 'Override Rules', errorMessage: e.message }
+    );
+    return null;
+  });
+  // On a server for HD and 4K, a rule with a quality profile is for the
+  // requests that the profile is for
+  const appliedOverrideRules =
+    kinds === undefined
+      ? matchingRules
+      : matchingRules.filter(
+          (rule) => !rule.profileId || kinds?.allows(rule.profileId, is4k)
+        );
 
   // hacky way to prioritize rules
   // TODO: make this better
@@ -227,7 +279,8 @@ async function overrideRules({
 /**
  * Checks whether an auto-approve rule matches the request. Rules only apply
  * to the service they target, so a 4K request can only be auto-approved by a
- * rule on a 4K service.
+ * rule on a 4K service. On a movie server for HD and 4K, a rule only approves
+ * 4K requests when it sets a 4K quality profile, and then only those.
  */
 export async function matchesAutoApproveRule({
   mediaType,
@@ -250,7 +303,12 @@ export async function matchesAutoApproveRule({
 
   const service = getServices(mediaType).find((s) => s.id === serviceId);
 
-  if (!service || (mediaType !== MediaType.MUSIC && service.is4k !== is4k)) {
+  if (
+    !service ||
+    (mediaType === MediaType.MOVIE
+      ? !takesRequests(service, is4k)
+      : mediaType !== MediaType.MUSIC && service.is4k !== is4k)
+  ) {
     return false;
   }
 
@@ -259,10 +317,26 @@ export async function matchesAutoApproveRule({
   const rules = await overrideRuleRepository.find({
     where: { [serviceIdField]: serviceId, autoApprove: true },
   });
+  let kinds: ProfileKinds | undefined;
+
+  try {
+    kinds = await getProfileKinds(mediaType, serviceId, rules);
+  } catch (e) {
+    logger.warn(
+      'Could not tell which auto-approve rules are for 4K, leaving the request for approval',
+      { label: 'Override Rules', errorMessage: e.message }
+    );
+    return false;
+  }
 
   return rules.some(
     (rule) =>
       matchesOverrideRule(rule, { mediaType, tmdbMedia, requestUser }) &&
+      (!kinds ||
+        (rule.profileId
+          ? kinds.allows(rule.profileId, is4k)
+          : // Set up when the server took HD requests only
+            !is4k)) &&
       // The season limit only applies to series requests
       (mediaType !== MediaType.TV ||
         !rule.maxSeasons ||

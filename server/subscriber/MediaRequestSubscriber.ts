@@ -52,6 +52,13 @@ import {
   isPartialSeriesRequest,
 } from '@server/lib/episodeRequests';
 import { addBookToLazyLibrarian } from '@server/lib/lazyLibrarianRequests';
+import {
+  getDefaultRadarr,
+  getRequestProfileId,
+  servesBoth,
+  takesRequests,
+} from '@server/lib/movieCopies';
+import { requestMovieCopy } from '@server/lib/movieCopyActions';
 import { getMusicNotificationDetails } from '@server/lib/musicNotifications';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import type { NotificationPayload } from '@server/lib/notifications/agents/agent';
@@ -583,9 +590,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           return;
         }
 
-        let radarrSettings = settings.radarr.find(
-          (radarr) => radarr.isDefault && radarr.is4k === entity.is4k
-        );
+        let radarrSettings = getDefaultRadarr(settings.radarr, entity.is4k);
         let useRequestOverrides = true;
 
         if (
@@ -595,7 +600,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         ) {
           const overrideServer = settings.radarr.find(
             (radarr) =>
-              radarr.id === entity.serverId && radarr.is4k === entity.is4k
+              radarr.id === entity.serverId &&
+              takesRequests(radarr, entity.is4k)
           );
 
           if (overrideServer) {
@@ -639,8 +645,9 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           return;
         }
 
+        const defaultProfile = getRequestProfileId(radarrSettings, entity.is4k);
         let rootFolder = radarrSettings.activeDirectory;
-        let qualityProfile = radarrSettings.activeProfileId;
+        let qualityProfile = defaultProfile;
         let tags = radarrSettings.tags ? [...radarrSettings.tags] : [];
 
         if (
@@ -660,7 +667,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         if (
           useRequestOverrides &&
           entity.profileId &&
-          entity.profileId !== radarrSettings.activeProfileId
+          entity.profileId !== defaultProfile
         ) {
           qualityProfile = entity.profileId;
           logger.info(
@@ -781,8 +788,16 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         };
 
         // Run entity asynchronously so we don't wait for it on the UI side
-        const sent = radarr
-          .addMovie(radarrMovieOptions)
+        const sent = (
+          servesBoth(radarrSettings)
+            ? requestMovieCopy(
+                radarr,
+                radarrSettings,
+                radarrMovieOptions,
+                entity.is4k
+              )
+            : radarr.addMovie(radarrMovieOptions)
+        )
           // Writes back only once the request's transaction has ended
           .finally(() => transactionSettled(manager))
           .then(async (radarrMovie) => {
