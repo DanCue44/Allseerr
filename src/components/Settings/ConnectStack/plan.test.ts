@@ -345,6 +345,42 @@ describe('extrasOf', () => {
     }
   });
 
+  it('does not ask for a password to do again what was done here', () => {
+    const url = 'http://nzbget:6789';
+    const nzbget = { app: { ...about('nzbget'), url } };
+    const locked = [
+      check('nzbgetFakeDetector', 'unknown', {
+        ...nzbget,
+        reason: 'login_needed',
+      }),
+      check('nzbgetFileNames', 'unknown', {
+        ...nzbget,
+        reason: 'login_needed',
+      }),
+    ];
+    const kinds = (...changes: ReturnType<typeof change>[]) =>
+      extrasOf(apps, locked, {}, {}, changes).map(({ kind }) => kind);
+    const change = (state: 'applied' | 'undone' | 'pending', at = url) => ({
+      kind: 'nzbgetFakeDetector' as const,
+      state,
+      app: { kind: 'nzbget' as const, name: 'NZBGet', url: at },
+    });
+
+    assert.deepEqual(kinds(change('applied')), ['nzbgetFileNames']);
+    // Only the newest one counts, and only for the same NZBGet
+    const both = ['nzbgetFakeDetector', 'nzbgetFileNames'];
+    assert.deepEqual(kinds(change('undone'), change('applied')), both);
+    assert.deepEqual(kinds(change('pending')), both);
+    assert.deepEqual(kinds(change('applied', 'http://other:1')), both);
+    // What NZBGet itself says goes first
+    assert.deepEqual(
+      extrasOf(apps, [check('nzbgetFakeDetector', 'off', nzbget)], {}, {}, [
+        change('applied'),
+      ]).length,
+      1
+    );
+  });
+
   it('says why FakeDetector cannot be turned on', () => {
     const blocked = (reason: string, state: StackCheck['state']) =>
       extrasOf(apps, [

@@ -309,17 +309,29 @@ const nzbgetExtra = (
 
 /**
  * The extras worth offering: what is off or missing, in the order the page
- * lists them. An app that was left out is not touched by any of them.
+ * lists them. An app that was left out is not touched by any of them. The
+ * changes come newest first.
  */
 export const extrasOf = (
   apps: DiscoveredApp[],
   checks: StackCheck[],
   details: Record<string, AppDetails> = {},
-  choices: Record<string, AppChoice> = {}
+  choices: Record<string, AppChoice> = {},
+  changes: Pick<PublicStackChange, 'kind' | 'state' | 'app'>[] = []
 ): StackExtra[] => {
   const app = (id: string | undefined) =>
     apps.find((entry) => entry.id === id && !choices[entry.id]?.leaveOut);
   const sync = checks.find((check) => check.kind === 'prowlarrSync');
+  // Without its password NZBGet cannot be asked, but what was turned on here
+  // and not undone since needs no password to be done again
+  const open = checks.filter(
+    (check) =>
+      check.reason !== 'login_needed' ||
+      changes.find(
+        ({ kind, app: of }) =>
+          kind === check.kind && !!of && of.url === check.app?.url
+      )?.state !== 'applied'
+  );
   const prowlarrId = sync?.app?.appId;
 
   // Prowlarr and one app each
@@ -369,8 +381,8 @@ export const extrasOf = (
           blocked: 'prowlarr_key',
         }
       : linked('prowlarrLink', (level) => level === 'not_linked'),
-    nzbgetExtra('nzbgetFakeDetector', checks),
-    nzbgetExtra('nzbgetFileNames', checks),
+    nzbgetExtra('nzbgetFakeDetector', open),
+    nzbgetExtra('nzbgetFileNames', open),
   ];
 
   const retry = checks.filter(

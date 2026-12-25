@@ -198,7 +198,7 @@ const ConnectStack = () => {
   const statuses = apps.map((app) =>
     statusOf(app, details[app.id], choices[app.id])
   );
-  const extras = extrasOf(apps, checks ?? [], details, choices);
+  const extras = extrasOf(apps, checks ?? [], details, choices, changes);
   const ticks = { ...undoneExtras(changes), ...ticked };
   const extrasToDo = extras.filter((extra) => isTicked(extra, ticks));
   const items = itemsOf(apps, details, choices, extrasToDo);
