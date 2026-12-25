@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Talearr</Name>
+  <Repository>ghcr.io/dancue44/talearr:latest</Repository>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Project>https://github.com/DanCue44/Talearr</Project>
+  <Overview>Finds and organizes books and audiobooks.</Overview>
+  <Category>MediaApp:Books Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:8789]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/DanCue44/Talearr/main/unraid/talearr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/DanCue44/Talearr/main/Logo/talearr.png</Icon>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Port: Web Interface" Target="8789" Default="8789" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">8789</Config>
+  <Config Name="Path: /config" Target="/config" Default="/mnt/user/appdata/talearr" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/talearr</Config>
+  <Config Name="Path: /data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Variable: PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="Variable: PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Variable: UMASK" Target="UMASK" Default="002" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">002</Config>
+</Container>

@@ -43,6 +43,24 @@ export interface DockerContainerInfo {
   };
 }
 
+/** A container as `GET /containers/json` lists it */
+export interface DockerContainerSummary {
+  Id: string;
+  Names?: string[];
+  Image?: string;
+  State?: string;
+  Ports?: {
+    IP?: string;
+    PrivatePort?: number;
+    PublicPort?: number;
+    Type?: string;
+  }[];
+  HostConfig?: { NetworkMode?: string };
+  NetworkSettings?: {
+    Networks?: Record<string, { IPAddress?: string; Gateway?: string }>;
+  };
+}
+
 export interface DockerInfo {
   Runtimes?: Record<string, unknown>;
   DefaultRuntime?: string;
@@ -220,6 +238,18 @@ class DockerAPI {
     const networks = await this.call<DockerNetwork[]>('GET', '/networks');
 
     return Array.isArray(networks) ? networks : [];
+  }
+
+  /**
+   * The running containers. Read only: used to find the apps of a stack.
+   */
+  public async listContainers(): Promise<DockerContainerSummary[]> {
+    const containers = await this.call<DockerContainerSummary[]>(
+      'GET',
+      '/containers/json'
+    );
+
+    return Array.isArray(containers) ? containers : [];
   }
 
   /**

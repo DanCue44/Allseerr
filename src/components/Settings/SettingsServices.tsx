@@ -10,6 +10,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import AudiobookshelfModal from '@app/components/Settings/AudiobookshelfModal';
 import BazarrModal from '@app/components/Settings/BazarrModal';
 import ChaptarrModal from '@app/components/Settings/ChaptarrModal';
+import ConnectStackCard from '@app/components/Settings/ConnectStack/ServicesCard';
 import GrimmoryModal from '@app/components/Settings/GrimmoryModal';
 import LazyLibrarianModal from '@app/components/Settings/LazyLibrarianModal';
 import LidarrModal from '@app/components/Settings/LidarrModal';
@@ -387,7 +388,12 @@ const ServerInstance = ({
   );
 };
 
-const SettingsServices = () => {
+interface SettingsServicesProps {
+  /** Shown as a step of the setup, where the other settings pages are closed */
+  isSetupSettings?: boolean;
+}
+
+const SettingsServices = ({ isSetupSettings }: SettingsServicesProps) => {
   const intl = useIntl();
   const {
     data: radarrData,
@@ -651,6 +657,7 @@ const SettingsServices = () => {
           intl.formatMessage(globalMessages.settings),
         ]}
       />
+      {!isSetupSettings && <ConnectStackCard />}
       <div className="mb-6">
         <h3 className="heading">
           {intl.formatMessage(messages.radarrsettings)}

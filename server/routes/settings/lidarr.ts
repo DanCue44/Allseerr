@@ -1,4 +1,8 @@
 import LidarrAPI from '@server/api/servarr/lidarr';
+import {
+  addLidarrServer,
+  removeServiceServer,
+} from '@server/lib/serviceSettings';
 import type { LidarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -13,21 +17,7 @@ lidarrRoutes.get('/', (_req, res) => {
 });
 
 lidarrRoutes.post('/', async (req, res) => {
-  const settings = getSettings();
-
-  const newLidarr = req.body as LidarrSettings;
-  const lastItem = settings.lidarr[settings.lidarr.length - 1];
-  newLidarr.id = lastItem ? lastItem.id + 1 : 0;
-
-  // If we are setting this as the default, clear any previous defaults first
-  if (req.body.isDefault) {
-    settings.lidarr.forEach((lidarrInstance) => {
-      lidarrInstance.isDefault = false;
-    });
-  }
-
-  settings.lidarr = [...settings.lidarr, newLidarr];
-  await settings.save();
+  const newLidarr = await addLidarrServer(req.body as LidarrSettings);
 
   return res.status(201).json(newLidarr);
 });
@@ -97,22 +87,15 @@ lidarrRoutes.put<{ id: string }>('/:id', async (req, res) => {
 });
 
 lidarrRoutes.delete<{ id: string }>('/:id', async (req, res) => {
-  const settings = getSettings();
+  const removed = await removeServiceServer('lidarr', Number(req.params.id));
 
-  const lidarrIndex = settings.lidarr.findIndex(
-    (r) => r.id === Number(req.params.id)
-  );
-
-  if (lidarrIndex === -1) {
+  if (!removed) {
     return res
       .status(404)
       .json({ status: '404', message: 'Settings instance not found' });
   }
 
-  const removed = settings.lidarr.splice(lidarrIndex, 1);
-  await settings.save();
-
-  return res.status(200).json(removed[0]);
+  return res.status(200).json(removed);
 });
 
 export default lidarrRoutes;
