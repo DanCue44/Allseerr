@@ -10,6 +10,7 @@ import type {
   StackSettingsKey,
 } from '@server/lib/stack/apps';
 import { STACK_APPS } from '@server/lib/stack/apps';
+import { listStackChanges } from '@server/lib/stack/changes';
 import { savedArrConnections } from '@server/lib/stack/checks';
 import { ArrReader, fieldValue, jsonList } from '@server/lib/stack/inspect';
 import type { HostLookup } from '@server/lib/stack/network';
@@ -32,7 +33,8 @@ import logger from '@server/logger';
  * It looks, cheapest first, at the apps already saved in Allseerr, at
  * Docker when its socket is mounted, at the usual container names on
  * Allseerr's Docker network, at the Docker host's ports, at the addresses
- * connected apps know of each other, and at addresses the admin typed.
+ * connected apps know of each other, at where Allseerr installed an app
+ * itself, and at addresses the admin typed.
  *
  * It never sweeps a network: only a fixed list of names, hosts and ports is
  * tried, and only local addresses unless the admin typed the address.
@@ -542,6 +544,26 @@ const chainCandidates = async (
   return candidates;
 };
 
+/** Where Allseerr put the apps it installed, which can be any port */
+const installedCandidates = async (): Promise<Candidate[]> => {
+  try {
+    return (await listStackChanges()).flatMap(({ kind, app }) => {
+      const address = kind === 'install' ? parseAddress(app?.url ?? '') : null;
+      return address?.port
+        ? [
+            {
+              origin: buildOrigin(address.protocol, address.host, address.port),
+              foundBy: 'host' as const,
+            },
+          ]
+        : [];
+    });
+  } catch {
+    // The list of changes cannot be read, which its own page says
+    return [];
+  }
+};
+
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** "Sonarr", or "Sonarr 4K" when it was given a name of its own */
@@ -828,7 +850,10 @@ export const discoverStack = async (
       )
     );
 
-    // 6. What the apps found so far know about the others
+    // 6. The apps Allseerr installed, wherever the owner wanted them
+    await run(await installedCandidates());
+
+    // 7. What the apps found so far know about the others
     await run(await chainCandidates(found, timeout));
   }
 

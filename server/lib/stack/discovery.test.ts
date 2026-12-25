@@ -11,6 +11,10 @@ import type {
   StackAppKind,
 } from '@server/lib/stack/apps';
 import {
+  clearStackChanges,
+  recordStackChange,
+} from '@server/lib/stack/changes';
+import {
   clearDiscoverySessions,
   discoverStack,
   getDiscoveredApp,
@@ -287,6 +291,46 @@ describe('discoverStack', () => {
       [open.url]: 'cleanuparr:open',
     });
     assert.ok(result.apps.every((app) => app.keyHint === undefined));
+  });
+
+  it('finds an app it installed on a port of its own', async () => {
+    const prowlarr = await started(
+      startFakeArr({
+        app: 'Prowlarr',
+        apiVersion: 'v1',
+        apiKey: 'prowlarr-key',
+        auth: 'required',
+      })
+    );
+    const installed = (url: string) =>
+      recordStackChange({
+        kind: 'install',
+        app: { kind: 'prowlarr', name: 'Prowlarr', url },
+        values: [],
+        undo: { type: 'none' },
+      });
+    const search = () =>
+      discoverStack({
+        catalog: [definition('prowlarr', 'servarr', 9)],
+        lookup: localNames([]),
+        hosts: ['127.0.0.1'],
+        docker: null,
+      });
+
+    assert.deepStrictEqual((await search()).apps, []);
+    try {
+      // One that is gone since, and one outside the local network
+      await installed(`http://127.0.0.1:${await closedPort()}`);
+      await installed('http://203.0.113.7:9696');
+      await installed(prowlarr.url);
+      const { apps } = await search();
+      assert.deepStrictEqual(
+        apps.map(({ url, state }) => [url, state]),
+        [[prowlarr.url, 'needs_key']]
+      );
+    } finally {
+      await clearStackChanges();
+    }
   });
 
   it('starts from the apps already saved, reachable or not', async () => {
