@@ -83,6 +83,7 @@ import notificationRoutes from './notifications';
 import oidcLoginSettingsRoutes from './oidcLogin';
 import radarrRoutes from './radarr';
 import sonarrRoutes from './sonarr';
+import stackRoutes from './stack';
 import userAccessSettingsRoutes from './userAccess';
 
 const settingsRoutes = Router();
@@ -95,6 +96,7 @@ settingsRoutes.use('/chaptarr', chaptarrRoutes);
 settingsRoutes.use('/audiobookshelf', audiobookshelfRoutes);
 settingsRoutes.use('/grimmory', grimmoryRoutes);
 settingsRoutes.use('/nobookends-sync', nobookendsSyncRoutes);
+settingsRoutes.use('/stack', stackRoutes);
 settingsRoutes.use('/user-access', userAccessSettingsRoutes);
 settingsRoutes.use('/oidc-login', oidcLoginSettingsRoutes);
 settingsRoutes.use('/discover', discoverSettingRoutes);

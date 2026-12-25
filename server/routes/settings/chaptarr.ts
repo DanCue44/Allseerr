@@ -1,6 +1,10 @@
 import type { TalearrIdentity } from '@server/api/servarr/chaptarr';
 import ChaptarrAPI from '@server/api/servarr/chaptarr';
 import { startChaptarrFullScan } from '@server/lib/scanners/chaptarr';
+import {
+  addChaptarrServer,
+  removeServiceServer,
+} from '@server/lib/serviceSettings';
 import type { ChaptarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import { hasBookGrabPolicy } from '@server/lib/talearrAudiobookVersions';
@@ -16,26 +20,7 @@ chaptarrRoutes.get('/', (_req, res) => {
 });
 
 chaptarrRoutes.post('/', async (req, res) => {
-  const settings = getSettings();
-
-  const newChaptarr = req.body as ChaptarrSettings;
-  const lastItem = settings.chaptarr[settings.chaptarr.length - 1];
-  newChaptarr.id = lastItem ? lastItem.id + 1 : 0;
-
-  // If we are setting this as the default, clear any previous defaults first
-  if (req.body.isDefault) {
-    settings.chaptarr.forEach((chaptarrInstance) => {
-      chaptarrInstance.isDefault = false;
-    });
-  }
-
-  settings.chaptarr = [...settings.chaptarr, newChaptarr];
-  await settings.save();
-
-  // Brings the library in now instead of at the nightly scan
-  if (newChaptarr.syncEnabled) {
-    startChaptarrFullScan('a server was added');
-  }
+  const newChaptarr = await addChaptarrServer(req.body as ChaptarrSettings);
 
   return res.status(201).json(newChaptarr);
 });
@@ -145,22 +130,15 @@ chaptarrRoutes.put<{ id: string }>('/:id', async (req, res) => {
 });
 
 chaptarrRoutes.delete<{ id: string }>('/:id', async (req, res) => {
-  const settings = getSettings();
+  const removed = await removeServiceServer('chaptarr', Number(req.params.id));
 
-  const chaptarrIndex = settings.chaptarr.findIndex(
-    (r) => r.id === Number(req.params.id)
-  );
-
-  if (chaptarrIndex === -1) {
+  if (!removed) {
     return res
       .status(404)
       .json({ status: '404', message: 'Settings instance not found' });
   }
 
-  const removed = settings.chaptarr.splice(chaptarrIndex, 1);
-  await settings.save();
-
-  return res.status(200).json(removed[0]);
+  return res.status(200).json(removed);
 });
 
 export default chaptarrRoutes;

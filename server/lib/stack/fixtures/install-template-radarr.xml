@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>binhex-radarr</Name>
+  <Repository>ghcr.io/binhex/arch-radarr</Repository>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Project>https://github.com/Radarr/Radarr</Project>
+  <Overview>Finds and organizes movies.</Overview>
+  <Category>MediaApp:Video Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:7878]</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/binhex/templates/main/unraid/binhex/templates/radarr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/binhex/templates/main/unraid/binhex/images/radarr-icon.png</Icon>
+  <ExtraParams>--restart=unless-stopped</ExtraParams>
+  <Config Name="Port: Web Interface" Target="7878" Default="7878" Mode="tcp" Description="" Type="Port" Display="always" Required="true" Mask="false">7878</Config>
+  <Config Name="Path: /config" Target="/config" Default="/mnt/user/appdata/binhex-radarr" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/binhex-radarr</Config>
+  <Config Name="Path: /data" Target="/data" Default="/mnt/user/data" Mode="rw" Description="" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/data</Config>
+  <Config Name="Variable: PUID" Target="PUID" Default="99" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="Variable: PGID" Target="PGID" Default="100" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Variable: UMASK" Target="UMASK" Default="000" Mode="" Description="" Type="Variable" Display="advanced" Required="true" Mask="false">000</Config>
+</Container>

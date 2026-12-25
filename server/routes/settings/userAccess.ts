@@ -24,8 +24,7 @@ import type {
 } from '@server/interfaces/api/userAccessInterfaces';
 import {
   getDirectoryStatus,
-  registerWithDirectory,
-  unregisterFromDirectory,
+  setDirectoryListing,
 } from '@server/lib/nobookendsDirectory';
 import type { OidcApp } from '@server/lib/oidc/claims';
 import { OIDC_APPS, isOidcApp } from '@server/lib/oidc/claims';
@@ -382,32 +381,19 @@ userAccessSettingsRoutes.post<
     return next({ status: 400, message: 'Invalid setting.' });
   }
 
-  const status = await getDirectoryStatus();
+  const result = await setDirectoryListing(enabled);
 
-  if (enabled && status.applicationUrlMissing) {
+  if (result.refused) {
     return next({
       status: 400,
-      message: 'Set the Application URL in the General settings first.',
+      message:
+        result.refused === 'application_url_missing'
+          ? 'Set the Application URL in the General settings first.'
+          : 'Set up Plex first.',
     });
   }
-  if (enabled && status.plexMissing) {
-    return next({ status: 400, message: 'Set up Plex first.' });
-  }
 
-  const settings = getSettings();
-  settings.userAccess = {
-    ...settings.userAccess,
-    nobookendsDirectory: enabled,
-  };
-  await settings.save();
-
-  if (enabled) {
-    await registerWithDirectory();
-  } else {
-    await unregisterFromDirectory();
-  }
-
-  return res.status(200).json(await getDirectoryStatus());
+  return res.status(200).json(result.status);
 });
 
 /**

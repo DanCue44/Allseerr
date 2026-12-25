@@ -1473,6 +1473,450 @@ components:
           enum: [us, ca, uk, au, fr, de, jp, it, in, es]
           description: Audible region authors are matched in. us when unset.
           example: us
+    StackDiscovery:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Names this discovery in later calls. Kept until 15 minutes after it was last used.
+        apps:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: 'sonarr-1'
+              kind:
+                type: string
+                enum:
+                  - sonarr
+                  - radarr
+                  - lidarr
+                  - prowlarr
+                  - talearr
+                  - chaptarr
+                  - readarr
+                  - nzbget
+                  - sabnzbd
+                  - cleanuparr
+              label:
+                type: string
+                example: 'Sonarr'
+              name:
+                type: string
+                description: What the app is called, with the name or address that tells it apart when two are called the same
+                example: 'Sonarr 4K'
+              family:
+                type: string
+                enum: [servarr, nzbget, sabnzbd, cleanuparr]
+              url:
+                type: string
+                example: 'http://sonarr:8989'
+              version:
+                type: string
+              instanceName:
+                type: string
+              state:
+                type: string
+                description: '`connected` is saved in Allseerr already, `ready` was found with its key, `open` needs no key, `needs_key` needs its API key pasted, `needs_login` needs a user name and password.'
+                enum: [connected, ready, open, needs_key, needs_login]
+              keySource:
+                type: string
+                description: '`saved` in Allseerr, handed over by the `app` itself, or `typed` by the admin after this or an earlier search'
+                enum: [saved, app, typed]
+              keyHint:
+                type: string
+                description: The last four characters of the key. The key itself is never returned.
+              foundBy:
+                type: array
+                items:
+                  type: string
+                  enum: [saved, docker, name, host, chain, typed]
+              saved:
+                type: object
+                properties:
+                  service:
+                    type: string
+                    enum: [radarr, sonarr, lidarr, chaptarr]
+                  name:
+                    type: string
+              reachable:
+                type: boolean
+        searched:
+          type: object
+          properties:
+            docker:
+              type: string
+              enum: [used, not_mounted, no_permission, no_answer]
+            names:
+              type: array
+              items:
+                type: string
+            hosts:
+              type: array
+              items:
+                type: string
+            ports:
+              type: array
+              items:
+                type: number
+        rejected:
+          type: array
+          description: Typed addresses that are not http or https addresses
+          items:
+            type: string
+    StackCheck:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - failedDownloadHandling
+            - nzbgetFakeDetector
+            - nzbgetFileNames
+            - cleanuparr
+            - prowlarrSync
+            - nobookendsDirectory
+        state:
+          type: string
+          enum: [on, partial, off, unknown, not_applicable]
+        reason:
+          type: string
+          description: Why the state is `unknown`, `off` or `not_applicable`, for example `login_needed`, `not_installed` or `nzbget_too_old`
+        app:
+          type: object
+          properties:
+            kind:
+              type: string
+            name:
+              type: string
+            url:
+              type: string
+            username:
+              type: string
+              description: NZBGet's user name, when an arr that uses it knows it
+            knownBy:
+              type: string
+              description: The arr the user name comes from
+            appId:
+              type: string
+              description: The app's id in the discovery the checks ran for
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              ok:
+                type: boolean
+              value:
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: boolean
+              appId:
+                type: string
+                description: The id in the discovery of the app the item is about
+        notes:
+          type: array
+          items:
+            type: string
+    StackChangeApp:
+      type: object
+      properties:
+        kind:
+          type: string
+          example: prowlarr
+        name:
+          type: string
+          example: Prowlarr
+        url:
+          type: string
+          example: 'http://prowlarr:9696'
+    StackChange:
+      type: object
+      description: One change the stack flow made, and can put back
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum:
+            - connect
+            - prowlarrLink
+            - prowlarrFullSync
+            - failedDownloadHandling
+            - nzbgetFakeDetector
+            - nzbgetFileNames
+            - nobookendsDirectory
+            - install
+        app:
+          description: The app the change was made in
+          allOf:
+            - $ref: '#/components/schemas/StackChangeApp'
+        target:
+          description: The app the change is about, when that is another one
+          allOf:
+            - $ref: '#/components/schemas/StackChangeApp'
+        values:
+          type: array
+          description: The settings that were changed. Never a key or password.
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+                example: syncLevel
+              label:
+                type: string
+              before:
+                description: A string, number or boolean; null when it was not set
+              after:
+                description: A string, number or boolean
+        state:
+          type: string
+          description: '`pending` when the app never confirmed the change, so it may be half made'
+          enum: [pending, applied, undone]
+        createdAt:
+          type: string
+          format: date-time
+        undoneAt:
+          type: string
+          format: date-time
+        by:
+          type: object
+          properties:
+            id:
+              type: number
+            name:
+              type: string
+    StackApplyRun:
+      type: object
+      properties:
+        id:
+          type: string
+        running:
+          type: boolean
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                example: prowlarrLink
+              appId:
+                type: string
+              targetId:
+                type: string
+              app:
+                $ref: '#/components/schemas/StackChangeApp'
+              target:
+                $ref: '#/components/schemas/StackChangeApp'
+              state:
+                type: string
+                description: '`already` when it was set like this before, so nothing was changed'
+                enum: [waiting, running, done, already, failed]
+              reason:
+                type: string
+                description: Why it failed, for example `unreachable`, `refused` or `no_root_folder`
+              detail:
+                type: string
+                description: The app's own words, when it refused
+              notes:
+                type: array
+                items:
+                  type: string
+              change:
+                description: What was changed. With `failed`, what was changed before it failed.
+                allOf:
+                  - $ref: '#/components/schemas/StackChange'
+    StackInstallChoices:
+      type: object
+      properties:
+        platform:
+          type: string
+          enum: [unraid, docker]
+          description: Left out, the one Allseerr runs on
+        apps:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            enum: [radarr, sonarr, lidarr, talearr, prowlarr, nzbget]
+        mediaFolder:
+          type: string
+          description: The folder on the server that every app sees as /data
+          example: '/mnt/user/data'
+        stackFolder:
+          type: string
+          description: Not on Unraid. Where the compose file and the settings go.
+          example: '~/allseerr-stack'
+        changes:
+          type: object
+          description: What was changed for one app, by its kind
+          additionalProperties:
+            type: object
+            properties:
+              name:
+                type: string
+              port:
+                type: number
+              folder:
+                type: string
+                description: Unraid only, the settings folder
+    StackInstallRun:
+      type: object
+      properties:
+        id:
+          type: string
+        state:
+          type: string
+          description: '`none` without an install, `waiting` until the line was started, `needs_login` when Allseerr was restarted in between'
+          enum:
+            - none
+            - waiting
+            - looking
+            - installing
+            - setting_up
+            - needs_login
+            - done
+            - stopped
+            - expired
+        platform:
+          type: string
+          enum: [unraid, docker]
+        line:
+          type: string
+          description: What to paste into the server's terminal
+          example: 'docker exec Allseerr cat /app/config/stack/install.sh | bash'
+        expiresAt:
+          type: string
+          format: date-time
+        heardAt:
+          type: string
+          format: date-time
+          description: When the installer last said something
+        mediaFolder:
+          type: string
+        stackFolder:
+          type: string
+        apps:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+              label:
+                type: string
+              name:
+                type: string
+              image:
+                type: string
+              port:
+                type: number
+              folder:
+                type: string
+              url:
+                type: string
+              state:
+                type: string
+                enum:
+                  - waiting
+                  - downloading
+                  - installing
+                  - started
+                  - setting_up
+                  - ready
+                  - failed
+              reason:
+                type: string
+                enum: [download, start, create, stopped, setup]
+              notes:
+                type: array
+                description: What did not work in the app, or is left to do in it
+                items:
+                  type: object
+                  properties:
+                    code:
+                      type: string
+                      enum:
+                        - no_answer
+                        - login
+                        - connect
+                        - root_folder
+                        - download_app
+                        - prowlarr
+                        - link_app
+                        - fake_detector
+                        - file_names
+                        - no_download_app
+                        - other_apps
+                    detail:
+                      type: string
+                      description: The app's own words. For `link_app` and `other_apps` the names of the apps.
+        stopped:
+          type: string
+          description: Why the installer stopped before it changed anything
+        taken:
+          type: array
+          description: What was in the way
+          items:
+            type: object
+            properties:
+              app:
+                type: string
+              what:
+                type: string
+                enum: [name, template, folder, place, port, stack]
+              value:
+                type: string
+              owner:
+                type: string
+        room:
+          type: object
+          description: In MB
+          properties:
+            free:
+              type: number
+            needed:
+              type: number
+        proposal:
+          type: object
+          description: The same install with something else for what was in the way
+          properties:
+            choices:
+              $ref: '#/components/schemas/StackInstallChoices'
+            changes:
+              type: array
+              items:
+                type: object
+                properties:
+                  app:
+                    type: string
+                  field:
+                    type: string
+                  from:
+                    type: string
+                  to:
+                    type: string
+            unusable:
+              type: array
+              items:
+                type: string
     NoBookEndsSyncSettings:
       type: object
       properties:
@@ -7445,6 +7889,554 @@ paths:
       responses:
         '204':
           description: Closed
+  /settings/stack/environment:
+    get:
+      summary: What stack discovery can use
+      description: Says whether Docker's socket is mounted, whether Allseerr runs in a container (and that container's default gateway, which on a bridge network is the Docker host), the arrs already saved, and the apps, names and ports discovery looks for. Looks for nothing itself.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  docker:
+                    type: string
+                    enum: [available, no_permission, not_mounted]
+                  inContainer:
+                    type: boolean
+                  gateway:
+                    type: string
+                    nullable: true
+                    example: '172.18.0.1'
+                  install:
+                    type: object
+                    nullable: true
+                    description: Null when Allseerr does not run in a container it knows the name of, so that it cannot install apps
+                    properties:
+                      platform:
+                        type: string
+                        enum: [unraid, docker]
+                  connected:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                  looksFor:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        label:
+                          type: string
+                        port:
+                          type: number
+                        names:
+                          type: array
+                          items:
+                            type: string
+  /settings/stack/discover:
+    post:
+      summary: Look for the apps of the media stack
+      description: |
+        Looks for Sonarr, Radarr, Lidarr, Prowlarr, Talearr, Chaptarr, Readarr, NZBGet, SABnzbd and Cleanuparr without any address being typed: the apps already saved, Docker when its socket is mounted, the usual container names on Allseerr's Docker network, the usual ports on the Docker host, the addresses connected apps hold of each other, and any address in `addresses`. Only a fixed list of names and ports is tried, and only local addresses unless the address was typed. Nothing is changed in any app.
+
+        A Servarr app that does not ask local addresses for a login hands over its API key; such a key stays on the server with the discovery (15 minutes) and the answer carries only `keyHint`, its last four characters.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                addresses:
+                  type: array
+                  description: Addresses typed by the admin. A host with no port is tried on every known port.
+                  items:
+                    type: string
+                  example: ['192.168.1.20', 'http://sonarr.lan:8989/sonarr']
+                discoveryId:
+                  type: string
+                  description: An earlier discovery. Keys and logins typed for the apps it found are kept for the ones that still answer at the same address.
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDiscovery'
+  /settings/stack/probe:
+    post:
+      summary: Check one typed address
+      description: Checks a single address the admin typed and answers like the discovery, with only what was found there.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                address:
+                  type: string
+                  example: 'sonarr:8989'
+              required:
+                - address
+      responses:
+        '200':
+          description: What was found at the address
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackDiscovery'
+        '400':
+          description: Not an http or https address
+  /settings/stack/inspect:
+    post:
+      summary: Read how a found app is set up
+      description: The connection test of the stack flow. Reads an app a discovery found (its root folders, quality and metadata profiles, tags, download clients, failed download settings and health messages, or for Prowlarr the apps it feeds and its indexer count) and answers with the defaults Allseerr would pick. Passwords and keys held by the app are never returned. With `apiKey`, a key the admin pasted is checked first and kept with the discovery. For NZBGet, `username` and `password` are checked and kept the same way.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                discoveryId:
+                  type: string
+                appId:
+                  type: string
+                  example: 'sonarr-1'
+                apiKey:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+              required:
+                - discoveryId
+                - appId
+      responses:
+        '200':
+          description: The app's settings
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          description: The app needs its API key or password, did not accept it, or is not an app this step reads
+        '404':
+          description: The discovery has expired
+        '502':
+          description: The app did not answer
+  /settings/stack/checks:
+    post:
+      summary: Run the recommended setting checks
+      description: Read-only checks behind the recommended list. With `discoveryId`, for every app that discovery found, whether it is saved in Allseerr yet or not. Without it, checks Failed Download Handling in every saved arr and the NoBookEnds directory. With `nzbget`, checks the FakeDetector extension and NZBGet's file name options; with `cleanuparr`, that it watches every saved arr and its queue cleaner is on; with `prowlarr`, that every arr is linked with full sync. The logins in the body are used for this run and are not saved. Each check answers `on`, `partial`, `off`, `unknown` (with a `reason`) or `not_applicable`.
+      tags:
+        - settings
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                discoveryId:
+                  type: string
+                nzbget:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://nzbget:6789'
+                    username:
+                      type: string
+                    password:
+                      type: string
+                cleanuparr:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://cleanuparr:11011'
+                    apiKey:
+                      type: string
+                prowlarr:
+                  type: object
+                  properties:
+                    url:
+                      type: string
+                      example: 'http://prowlarr:9696'
+                    apiKey:
+                      type: string
+      responses:
+        '200':
+          description: The checks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  arrs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                  checks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StackCheck'
+        '400':
+          description: An address or login in the body is missing or not an http or https address
+        '404':
+          description: The discovery has expired
+  /settings/stack/apply:
+    get:
+      summary: How the last list of changes went
+      description: How far the list that is being worked on has come, or how the last one went since Allseerr was started. Without one, `steps` is empty.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackApplyRun'
+    post:
+      summary: Connect apps and turn on extras
+      description: |
+        Does what is in `items` and nothing else, in the background, one after the other. A list with an entry that makes no sense is refused as a whole. An entry that fails does not stop the others. Every change is written down before it is made, with how to put it back.
+
+        `connect` saves an app the way Settings > Services does. `prowlarrLink` adds the app in `targetId` to the Prowlarr in `appId`, `prowlarrFullSync` sets a link that is there to full sync. `failedDownloadHandling` turns on Failed Download Handling in an arr and its download clients. `nzbgetFakeDetector` and `nzbgetFileNames` change NZBGet, which restarts itself once and keeps its queue. `nobookendsDirectory` lists this server in the NoBookEnds directory.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                discoveryId:
+                  type: string
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                          - connect
+                          - prowlarrLink
+                          - prowlarrFullSync
+                          - failedDownloadHandling
+                          - nzbgetFakeDetector
+                          - nzbgetFileNames
+                          - nobookendsDirectory
+                      appId:
+                        type: string
+                        description: The app to change, by its id in the discovery
+                        example: 'sonarr-1'
+                      targetId:
+                        type: string
+                        description: For Prowlarr, the app the link is about
+                      choices:
+                        type: object
+                        description: For `connect`, what was picked instead of the suggestion
+                        properties:
+                          rootFolder:
+                            type: string
+                            nullable: true
+                            description: For a book server the ebook folder; null leaves ebooks out
+                          profileId:
+                            type: number
+                          metadataProfileId:
+                            type: number
+                          is4k:
+                            type: boolean
+                          audiobookRootFolder:
+                            type: string
+                            nullable: true
+                            description: null leaves audiobooks out
+                          audiobookProfileId:
+                            type: number
+                          audiobookMetadataProfileId:
+                            type: number
+                      appUrl:
+                        type: string
+                        description: For `prowlarrLink`, the app's address as Prowlarr reaches it
+                        example: 'http://sonarr:8989'
+                      prowlarrUrl:
+                        type: string
+                        description: For `prowlarrLink`, Prowlarr's address as the app reaches it
+                        example: 'http://prowlarr:9696'
+                    required:
+                      - kind
+              required:
+                - discoveryId
+                - items
+      responses:
+        '202':
+          description: Started. Ask for the progress with GET.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackApplyRun'
+        '400':
+          description: An entry makes no sense, or its app still needs a key or password. Nothing was changed.
+        '404':
+          description: The discovery has expired. Nothing was changed.
+        '409':
+          description: Another list or an undo is still being worked on
+  /settings/stack/install/plan:
+    post:
+      summary: What an install would create
+      description: The complete list for what is picked, and what is wrong with it. A usual port that answers already becomes the next free one. Creates nothing.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StackInstallChoices'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan:
+                    type: object
+                  problems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                          example: folder_invalid
+                        field:
+                          type: string
+                        app:
+                          type: string
+        '409':
+          description: Allseerr does not run in a container it knows the name of
+  /settings/stack/install:
+    get:
+      summary: How far the install has come
+      description: The one that is going on, or how the last one ended since Allseerr was started. No key and no login is in it.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+    post:
+      summary: Write the installer
+      description: |
+        Writes a script for the apps in the list and answers with the line that starts it in the server's own terminal. Allseerr itself creates nothing on the server. The script works for an hour, and a new one takes the place of one that was not started.
+
+        The login is for the new apps. It is only kept in memory until they have it, and is not in the script. It can be left out for a new line after the installer stopped.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/StackInstallChoices'
+                - type: object
+                  properties:
+                    username:
+                      type: string
+                    password:
+                      type: string
+                    discoveryId:
+                      type: string
+                      description: The search that found the apps that are there already
+                    items:
+                      type: array
+                      maxItems: 100
+                      description: What to do with those apps after the install, as for `/settings/stack/apply`
+                      items:
+                        type: object
+                  required:
+                    - apps
+      responses:
+        '201':
+          description: Written, and waiting to be started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+        '400':
+          description: Something in the list or the login cannot be used
+        '409':
+          description: Another install is going on, or Allseerr does not run in a container it knows the name of
+    delete:
+      summary: Take the installer back
+      description: Deletes a script that nobody has started, or puts away how an install ended. Removes no app.
+      tags:
+        - settings
+      responses:
+        '204':
+          description: OK
+        '409':
+          description: The installer is running
+  /settings/stack/install/script:
+    get:
+      summary: Read the installer
+      description: The script as the line starts it, with dots for the API keys
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  script:
+                    type: string
+        '404':
+          description: There is no installer right now
+  /settings/stack/install/login:
+    post:
+      summary: Go on with an install after a restart
+      description: The login for the new apps is never written to disk, so it is asked for again when Allseerr was restarted during an install
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+              required:
+                - username
+                - password
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackInstallRun'
+        '400':
+          description: The apps cannot use that login
+        '409':
+          description: Nothing is waiting for a login
+  /settings/stack/changes:
+    get:
+      summary: Everything the stack flow changed
+      description: Newest first. Kept in the config folder, so it is there after a restart.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StackChange'
+  /settings/stack/changes/{changeId}/undo:
+    post:
+      summary: Put one change back
+      description: Puts back only what Allseerr set. A setting that was changed again since is left as it is and named in `notes`. An app's login is in memory for an hour after the change; after that, `reason` is `login_needed` for an app that is not saved in Allseerr, and the login goes in the body.
+      tags:
+        - settings
+      parameters:
+        - in: path
+          name: changeId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apiKey:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [undone, failed]
+                  reason:
+                    type: string
+                    description: Why it failed, for example `login_needed`, `unauthorized` or `unreachable`
+                  detail:
+                    type: string
+                  notes:
+                    type: array
+                    description: For example `changed_since`, `already_gone`, `indexers_left` or `extension_left`
+                    items:
+                      type: string
+                  change:
+                    $ref: '#/components/schemas/StackChange'
+        '404':
+          description: No such change
+        '409':
+          description: A list or another undo is still being worked on
   /nbe-sync/{path}:
     get:
       summary: NoBookEnds Sync reader API, through Allseerr

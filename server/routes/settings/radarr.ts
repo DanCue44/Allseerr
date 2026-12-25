@@ -1,5 +1,9 @@
 import RadarrAPI from '@server/api/servarr/radarr';
 import { getProfileKind } from '@server/lib/movieCopies';
+import {
+  addRadarrServer,
+  removeServiceServer,
+} from '@server/lib/serviceSettings';
 import type { RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -54,25 +58,7 @@ radarrRoutes.get('/', (_req, res) => {
 });
 
 radarrRoutes.post('/', async (req, res) => {
-  const settings = getSettings();
-
-  const newRadarr = req.body as RadarrSettings;
-  const lastItem = settings.radarr[settings.radarr.length - 1];
-  newRadarr.id = lastItem ? lastItem.id + 1 : 0;
-
-  // If we are setting this as the default, clear any previous defaults for the same type first
-  // ex: if is4k is true, it will only remove defaults for other servers that have is4k set to true
-  // and are the default
-  if (req.body.isDefault) {
-    settings.radarr
-      .filter((radarrInstance) => radarrInstance.is4k === req.body.is4k)
-      .forEach((radarrInstance) => {
-        radarrInstance.isDefault = false;
-      });
-  }
-
-  settings.radarr = [...settings.radarr, newRadarr];
-  await settings.save();
+  const newRadarr = await addRadarrServer(req.body as RadarrSettings);
 
   return res.status(201).json(newRadarr);
 });
@@ -178,20 +164,13 @@ radarrRoutes.get<{ id: string }>('/:id/profiles', async (req, res, next) => {
 });
 
 radarrRoutes.delete<{ id: string }>('/:id', async (req, res, next) => {
-  const settings = getSettings();
+  const removed = await removeServiceServer('radarr', Number(req.params.id));
 
-  const radarrIndex = settings.radarr.findIndex(
-    (r) => r.id === Number(req.params.id)
-  );
-
-  if (radarrIndex === -1) {
+  if (!removed) {
     return next({ status: '404', message: 'Settings instance not found' });
   }
 
-  const removed = settings.radarr.splice(radarrIndex, 1);
-  await settings.save();
-
-  return res.status(200).json(removed[0]);
+  return res.status(200).json(removed);
 });
 
 export default radarrRoutes;
