@@ -1,5 +1,8 @@
+import type { FourKOptions } from '@server/lib/movieCopies';
 import type { StackAppKind } from '@server/lib/stack/apps';
+import type { StackConnectChoices } from '@server/lib/stack/connect';
 import type {
+  ArrInspection,
   StackProfile,
   StackRootFolder,
   StackSuggestion,
@@ -172,7 +175,8 @@ export const suggestDefaults = (
   instanceName: string | undefined,
   rootFolders: StackRootFolder[],
   qualityProfiles: StackProfile[],
-  metadataProfiles: StackProfile[] | undefined
+  metadataProfiles: StackProfile[] | undefined,
+  fourK?: FourKOptions
 ): StackSuggestion => {
   if (kind === 'talearr' || kind === 'chaptarr' || kind === 'readarr') {
     const [ebook, audiobook] = (['ebook', 'audiobook'] as const).map((format) =>
@@ -207,8 +211,17 @@ export const suggestDefaults = (
     ? (byName(metadataProfiles, [/^standard$/i]) ?? metadataProfiles[0])
     : undefined;
 
+  // Only what the server is set up for already: a profile for 4K copies, and
+  // one without 4K for the HD ones
+  const takes4kToo =
+    !is4k &&
+    !!fourK &&
+    fourK.profiles.some(({ id }) => id === fourK.profileId) &&
+    fourK.hdProfileIds.includes(profile?.id ?? 0);
+
   return {
     is4k,
+    ...(takes4kToo && { fourKProfileId: fourK.profileId }),
     rootFolder: suggestRootFolder(rootFolders),
     profileId: profile?.id,
     profileName: profile?.name,
@@ -217,4 +230,48 @@ export const suggestDefaults = (
     audiobookProfileId: undefined,
     audiobookProfileName: undefined,
   };
+};
+
+type Choice = Pick<
+  StackConnectChoices,
+  'is4k' | 'profileId' | 'fourKProfileId'
+>;
+type Inspected = Pick<
+  ArrInspection,
+  'kind' | 'qualityProfiles' | 'fourK' | 'suggested'
+>;
+
+/** The quality profile that is used unless the admin picks another one */
+export const profileInUse = (
+  arr: Inspected,
+  choice: Choice = {}
+): number | undefined => {
+  if (choice.profileId !== undefined) {
+    return choice.profileId;
+  }
+  // The suggestion was made for the instance as it was guessed to be
+  const is4k = choice.is4k ?? arr.suggested.is4k;
+  return is4k === arr.suggested.is4k
+    ? arr.suggested.profileId
+    : suggestProfile(arr.kind, arr.qualityProfiles, is4k)?.id;
+};
+
+/**
+ * The profile for 4K when an HD server takes the 4K requests too, undefined
+ * when it does not. What was only suggested gives way to an HD profile that
+ * takes 4K as well: the two could not be told apart then.
+ */
+export const fourKProfileInUse = (
+  arr: Inspected,
+  choice: Choice = {}
+): number | undefined => {
+  if (!arr.fourK || (choice.is4k ?? arr.suggested.is4k)) {
+    return undefined;
+  }
+  if (choice.fourKProfileId !== undefined) {
+    return choice.fourKProfileId ?? undefined;
+  }
+  return arr.fourK.hdProfileIds.includes(profileInUse(arr, choice) ?? 0)
+    ? arr.suggested.fourKProfileId
+    : undefined;
 };

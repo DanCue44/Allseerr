@@ -1,4 +1,5 @@
 import type {
+  RadarrFourKConfig,
   RadarrMovie,
   RadarrQualityProfile,
 } from '@server/api/servarr/radarr';
@@ -94,6 +95,35 @@ export const getProfileKind = (profile?: RadarrQualityProfile): ProfileKind => {
 
   return resolutions.includes(FOUR_K) ? 'both' : 'hd';
 };
+
+/**
+ * What can be picked for 4K on a server that can keep several copies of a
+ * movie
+ */
+export interface FourKOptions {
+  /** The profile the server itself uses for 4K copies, 0 for none */
+  profileId: number;
+  /** Where the server puts 4K copies, left out for next to the HD one */
+  folder?: string;
+  /** For the 4K copies */
+  profiles: { id: number; name: string }[];
+  /** The profile for HD requests has to be one of these */
+  hdProfileIds: number[];
+}
+
+export const getFourKOptions = (
+  config: RadarrFourKConfig,
+  profiles: RadarrQualityProfile[]
+): FourKOptions => ({
+  profileId: config.qualityProfileId,
+  ...(config.folder && { folder: config.folder }),
+  profiles: profiles
+    .filter((profile) => getProfileKind(profile) !== 'hd')
+    .map(({ id, name }) => ({ id, name })),
+  hdProfileIds: profiles
+    .filter((profile) => getProfileKind(profile) === 'hd')
+    .map(({ id }) => id),
+});
 
 /**
  * What the profiles of one server are for

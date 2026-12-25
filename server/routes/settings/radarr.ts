@@ -1,5 +1,5 @@
 import RadarrAPI from '@server/api/servarr/radarr';
-import { getProfileKind } from '@server/lib/movieCopies';
+import { getFourKOptions } from '@server/lib/movieCopies';
 import {
   addRadarrServer,
   removeServiceServer,
@@ -16,7 +16,7 @@ const radarrRoutes = Router();
  * What the server window needs to offer 4K on a server that can keep several
  * copies of a movie, undefined for every other server
  */
-const getFourKOptions = async (radarr: RadarrAPI) => {
+const readFourKOptions = async (radarr: RadarrAPI) => {
   const config = await radarr.getFourKConfig().catch((e) => {
     // Without an answer nobody knows, and "no" would turn 4K off at the next
     // save. A server that refuses the question can do without it.
@@ -32,23 +32,7 @@ const getFourKOptions = async (radarr: RadarrAPI) => {
     return undefined;
   }
 
-  const profiles = (await radarr.getQualityProfiles()).map((profile) => ({
-    id: profile.id,
-    name: profile.name,
-    kind: getProfileKind(profile),
-  }));
-
-  return {
-    profileId: config.qualityProfileId,
-    // For the 4K copies
-    profiles: profiles
-      .filter(({ kind }) => kind !== 'hd')
-      .map(({ id, name }) => ({ id, name })),
-    // The profile for HD requests has to be one of these
-    hdProfileIds: profiles
-      .filter(({ kind }) => kind === 'hd')
-      .map(({ id }) => id),
-  };
+  return getFourKOptions(config, await radarr.getQualityProfiles());
 };
 
 radarrRoutes.get('/', (_req, res) => {
@@ -81,7 +65,7 @@ radarrRoutes.post<
     const profiles = await radarr.getProfiles();
     const folders = await radarr.getRootFolders();
     const tags = await radarr.getTags();
-    const fourK = await getFourKOptions(radarr);
+    const fourK = await readFourKOptions(radarr);
 
     return res.status(200).json({
       profiles,

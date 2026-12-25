@@ -56,7 +56,11 @@ export interface FakeArrOptions {
     name: string;
     /** Talearr and Chaptarr */
     profileType?: 'ebook' | 'audiobook';
+    /** Radarr: what it takes */
+    items?: { allowed: boolean; quality: { resolution: number } }[];
   }[];
+  /** A Radarr that can keep several copies of a movie */
+  fourK?: { qualityProfileId: number; folder?: string };
   metadataProfiles?: { id: number; name: string }[];
   tags?: { id: number; label: string }[];
   downloadConfig?: {
@@ -503,6 +507,10 @@ export const startFakeArr = (options: FakeArrOptions): Promise<FakeArr> =>
         break;
       case 'qualityprofile':
         body = options.qualityProfiles ?? [];
+        break;
+      case 'config/fourk':
+        if (!options.fourK) return missing();
+        body = options.fourK;
         break;
       case 'metadataprofile':
         if (!options.metadataProfiles) return missing();

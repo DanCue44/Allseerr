@@ -25,6 +25,7 @@ import {
   listStackChanges,
   reloadStackChanges,
 } from '@server/lib/stack/changes';
+import type { StackConnectChoices } from '@server/lib/stack/connect';
 import {
   clearDiscoverySessions,
   discoverStack,
@@ -440,6 +441,87 @@ describe('stack apply and undo', () => {
       const [server] = getSettings().radarr;
       assert.strictEqual(server.is4k, false);
       assert.strictEqual(server.activeProfileName, 'HD-1080p');
+    });
+
+    describe('a Radarr that can keep several copies', () => {
+      const takes = (...resolutions: number[]) =>
+        resolutions.map((resolution) => ({
+          allowed: true,
+          quality: { resolution },
+        }));
+      const severalCopies = (qualityProfileId: number) =>
+        radarr({
+          // Its own key, as two apps never share one
+          apiKey: `${qualityProfileId}f`.repeat(16),
+          fourK: { qualityProfileId },
+          qualityProfiles: [
+            { id: 1, name: 'Any', items: takes(1080, 2160) },
+            { id: 4, name: 'HD-1080p', items: takes(1080) },
+            { id: 5, name: 'Ultra-HD', items: takes(2160) },
+          ],
+        });
+      const connect = async (
+        app: FakeArr,
+        choices?: StackConnectChoices
+      ): Promise<StackApplyStep> => {
+        const { id } = await find({ radarr: app });
+        // The saved ones are in the search as well, and come first
+        const appId = `radarr-${getSettings().radarr.length + 1}`;
+        const [step] = await apply(id, [{ kind: 'connect', appId, choices }]);
+        return step;
+      };
+
+      it('takes the 4K requests too when it is set up for 4K', async () => {
+        const step = await connect(await severalCopies(5));
+
+        const [server] = getSettings().radarr;
+        assert.strictEqual(server.is4k, false);
+        assert.strictEqual(server.activeProfileName, 'HD-1080p');
+        assert.strictEqual(server.serves4k, true);
+        assert.strictEqual(server.active4kProfileId, 5);
+        assert.strictEqual(server.active4kProfileName, 'Ultra-HD');
+        assert.deepStrictEqual(
+          step.change?.values.find(({ key }) => key === 'profile4k'),
+          { key: 'profile4k', after: 'Ultra-HD' }
+        );
+      });
+
+      it('takes HD only when it is not, or when that is turned off', async () => {
+        await connect(await severalCopies(0));
+        await connect(await severalCopies(5), { fourKProfileId: null });
+
+        for (const server of getSettings().radarr) {
+          assert.strictEqual('serves4k' in server, false);
+          assert.strictEqual('active4kProfileId' in server, false);
+        }
+        assert.strictEqual(getSettings().radarr.length, 2);
+      });
+
+      it('leaves the 4K requests to a 4K server that is there', async () => {
+        await connect(await radarr({ instanceName: 'Radarr 4K' }));
+        await connect(await severalCopies(5));
+
+        const [uhd, hd] = getSettings().radarr;
+        assert.strictEqual(uhd.is4k, true);
+        assert.strictEqual('serves4k' in hd, false);
+      });
+
+      it('never gives HD requests a profile that takes 4K', async () => {
+        const app = await severalCopies(5);
+        const refused = await connect(app, { profileId: 1, fourKProfileId: 5 });
+        assert.deepStrictEqual(stateOf(refused), [
+          'connect',
+          'failed',
+          'choice_gone',
+        ]);
+        assert.deepStrictEqual(getSettings().radarr, []);
+
+        // Only suggested, so what was picked wins
+        await connect(app, { profileId: 1 });
+        const [server] = getSettings().radarr;
+        assert.strictEqual(server.activeProfileName, 'Any');
+        assert.strictEqual('serves4k' in server, false);
+      });
     });
 
     it('saves the metadata profile of a Lidarr', async () => {

@@ -6,7 +6,12 @@ import type { StackCheck } from '@server/lib/stack/checks';
 import type { StackConnectChoices } from '@server/lib/stack/connect';
 import type { DiscoveredApp } from '@server/lib/stack/discovery';
 import type { ArrInspection, StackProfile } from '@server/lib/stack/inspect';
-import { forBookFormat, suggestProfile } from '@server/lib/stack/suggest';
+import {
+  forBookFormat,
+  fourKProfileInUse,
+  profileInUse,
+  suggestProfile,
+} from '@server/lib/stack/suggest';
 
 /**
  * What the one button of the stack page will do, worked out from what was
@@ -67,19 +72,37 @@ export interface Destination {
 const nameOf = (profiles: StackProfile[], id: number | undefined) =>
   profiles.find((profile) => profile.id === id)?.name;
 
-/** The quality profile that is used unless the admin picks another one */
-export const profileInUse = (
+/**
+ * Sends the 4K requests to an HD server too, or takes that back. The profile
+ * for HD has to be one without 4K, so that is picked along with it.
+ */
+export const with4kToo = (
   arr: ArrInspection,
-  choice: AppChoice = {}
-): number | undefined => {
-  if (choice.profileId !== undefined) {
-    return choice.profileId;
+  choice: AppChoice,
+  on: boolean
+): AppChoice => {
+  const { fourK } = arr;
+  if (!on || !fourK) {
+    return { ...choice, fourKProfileId: null };
   }
-  const is4k = choice.is4k ?? arr.suggested.is4k;
-  return is4k === arr.suggested.is4k
-    ? arr.suggested.profileId
-    : suggestProfile(arr.kind, arr.qualityProfiles, is4k)?.id;
+  const isHd = (id?: number) =>
+    id !== undefined && fourK.hdProfileIds.includes(id);
+  const hdProfiles = arr.qualityProfiles.filter(({ id }) => isHd(id));
+
+  return {
+    ...choice,
+    profileId: isHd(profileInUse(arr, choice))
+      ? choice.profileId
+      : suggestProfile(arr.kind, hdProfiles)?.id,
+    fourKProfileId:
+      fourK.profiles.find(({ id }) => id === fourK.profileId)?.id ??
+      suggestProfile(arr.kind, fourK.profiles, true)?.id,
+  };
 };
+
+/** Whether a server can take HD and 4K requests at all */
+export const canTake4kToo = ({ fourK }: ArrInspection): boolean =>
+  !!fourK && fourK.profiles.length > 0 && fourK.hdProfileIds.length > 0;
 
 /**
  * Where an app would put what is requested. Empty when it has no folder or
@@ -123,12 +146,25 @@ export const destinationsOf = (
     return [];
   }
   const is4k = choice.is4k ?? suggested.is4k;
+  const profile4k = nameOf(
+    arr.fourK?.profiles ?? [],
+    fourKProfileInUse(arr, choice)
+  );
   return [
     {
       what: requests === 'music' || !is4k ? requests : `${requests}4k`,
       folder,
       profile,
     },
+    ...(profile4k
+      ? [
+          {
+            what: 'movies4k' as const,
+            folder: arr.fourK?.folder ?? folder,
+            profile: profile4k,
+          },
+        ]
+      : []),
   ];
 };
 

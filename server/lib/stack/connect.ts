@@ -25,7 +25,11 @@ import type {
 import { ArrReader, jsonList } from '@server/lib/stack/inspect';
 import { StackStepError } from '@server/lib/stack/outcome';
 import type { BookFormat } from '@server/lib/stack/suggest';
-import { forBookFormat, suggestProfile } from '@server/lib/stack/suggest';
+import {
+  forBookFormat,
+  fourKProfileInUse,
+  profileInUse,
+} from '@server/lib/stack/suggest';
 
 /**
  * Connecting an app: turning what the app itself has, and what the admin
@@ -45,6 +49,11 @@ export interface StackConnectChoices {
   metadataProfileId?: number;
   /** Sonarr and Radarr */
   is4k?: boolean;
+  /**
+   * A Radarr that can keep several copies: the profile for 4K requests, and
+   * `null` to send it HD requests only
+   */
+  fourKProfileId?: number | null;
   /** Book servers only */
   audiobookRootFolder?: string | null;
   audiobookProfileId?: number;
@@ -230,11 +239,8 @@ export const serverFor = async (
   const is4k = choices.is4k ?? suggested.is4k;
   const profile = pickProfile(
     inspection.qualityProfiles,
-    choices.profileId,
-    // The suggestion was made for the instance as it was guessed to be
-    is4k === suggested.is4k
-      ? suggested.profileId
-      : suggestProfile(connection.kind, inspection.qualityProfiles, is4k)?.id
+    undefined,
+    profileInUse(inspection, choices)
   );
   const video = {
     ...common,
@@ -249,7 +255,14 @@ export const serverFor = async (
   };
 
   return service === 'radarr'
-    ? { service, server: { ...video, minimumAvailability: 'released' } }
+    ? {
+        service,
+        server: {
+          ...video,
+          minimumAvailability: 'released',
+          ...takes4kToo(inspection, choices, profile),
+        },
+      }
     : {
         service,
         server: {
@@ -265,6 +278,35 @@ export const serverFor = async (
           ),
         },
       };
+};
+
+/** What makes an HD server take the 4K requests too; nothing for the others */
+const takes4kToo = (
+  inspection: ArrInspection,
+  choices: StackConnectChoices,
+  hdProfile: StackProfile
+): Pick<
+  RadarrSettings,
+  'serves4k' | 'active4kProfileId' | 'active4kProfileName'
+> => {
+  const wanted = fourKProfileInUse(inspection, choices);
+  if (wanted === undefined) {
+    return {};
+  }
+  const profile = pickProfile(
+    inspection.fourK?.profiles ?? [],
+    undefined,
+    wanted
+  );
+  // An HD request must never get a 4K copy
+  if (!inspection.fourK?.hdProfileIds.includes(hdProfile.id)) {
+    throw new StackStepError('choice_gone', hdProfile.name);
+  }
+  return {
+    serves4k: true,
+    active4kProfileId: profile.id,
+    active4kProfileName: profile.name,
+  };
 };
 
 /** The folders and profiles of a book server, for the formats it takes */
@@ -353,6 +395,9 @@ export const serverValues = ({
         after: server.activeAudiobookProfileName ?? '',
       }
     );
+  }
+  if (service === 'radarr' && server.serves4k) {
+    values.push({ key: 'profile4k', after: server.active4kProfileName ?? '' });
   }
   values.push(
     { key: 'is4k', after: server.is4k },

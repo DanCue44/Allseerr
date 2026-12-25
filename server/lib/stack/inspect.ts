@@ -1,3 +1,7 @@
+import type { RadarrQualityProfile } from '@server/api/servarr/radarr';
+import type { FourKOptions } from '@server/lib/movieCopies';
+import { getDefaultRadarr, getFourKOptions } from '@server/lib/movieCopies';
+import { getSettings } from '@server/lib/settings';
 import type { StackAppKind } from '@server/lib/stack/apps';
 import { pinnedAgents } from '@server/lib/stack/network';
 import { suggestDefaults } from '@server/lib/stack/suggest';
@@ -231,6 +235,8 @@ export interface StackHealthMessage {
 
 export interface StackSuggestion {
   is4k: boolean;
+  /** The profile for 4K when one Radarr takes HD and 4K, none for HD only */
+  fourKProfileId?: number;
   rootFolder?: string;
   profileId?: number;
   profileName?: string;
@@ -260,6 +266,8 @@ export interface ArrInspection {
   downloadClients: StackDownloadClient[];
   downloadConfig?: StackDownloadConfig;
   health: StackHealthMessage[];
+  /** A Radarr that can keep an HD and a 4K copy of one movie */
+  fourK?: FourKOptions;
   suggested: StackSuggestion;
 }
 
@@ -324,6 +332,23 @@ const toFormatDefaults = (value: unknown): StackFormatDefaults | undefined =>
         metadataProfileId: asNumber(value.metadataProfileId),
       }
     : undefined;
+
+/** Undefined for a server that keeps one copy of a movie */
+const toFourKOptions = (
+  config: unknown,
+  profiles: unknown
+): FourKOptions | undefined => {
+  const profileId = isObject(config)
+    ? asNumber(config.qualityProfileId)
+    : undefined;
+
+  return isObject(config) && profileId !== undefined
+    ? getFourKOptions(
+        { qualityProfileId: profileId, folder: asString(config.folder) },
+        list(profiles) as unknown as RadarrQualityProfile[]
+      )
+    : undefined;
+};
 
 const toHealth = (value: unknown): StackHealthMessage[] =>
   list(value).map((item) => ({
@@ -395,6 +420,7 @@ export const inspectArr = async (
     downloadClients,
     downloadConfig,
     health,
+    fourKConfig,
   ] = await Promise.all([
     reader.get<unknown>('rootfolder'),
     reader.get<unknown>('qualityprofile'),
@@ -403,6 +429,9 @@ export const inspectArr = async (
     reader.getOptional<unknown>('downloadclient'),
     reader.getOptional<unknown>('config/downloadclient'),
     reader.getOptional<unknown>('health'),
+    connection.kind === 'radarr'
+      ? reader.getOptional<unknown>('config/fourk')
+      : undefined,
   ]);
 
   const folders: StackRootFolder[] = list(rootFolders).flatMap((item) => {
@@ -428,6 +457,7 @@ export const inspectArr = async (
   const metadata =
     metadataProfiles === undefined ? undefined : toProfiles(metadataProfiles);
   const instanceName = asString(status.instanceName);
+  const fourK = toFourKOptions(fourKConfig, qualityProfiles);
 
   return {
     kind: connection.kind,
@@ -447,12 +477,15 @@ export const inspectArr = async (
     downloadClients: toDownloadClients(downloadClients),
     downloadConfig: toDownloadConfig(downloadConfig),
     health: toHealth(health),
+    ...(fourK && { fourK }),
     suggested: suggestDefaults(
       connection.kind,
       instanceName,
       folders,
       profiles,
-      metadata
+      metadata,
+      // A default 4K server keeps the 4K requests
+      getDefaultRadarr(getSettings().radarr, true) ? undefined : fourK
     ),
   };
 };

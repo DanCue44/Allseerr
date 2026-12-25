@@ -3,22 +3,23 @@ import type { StackAppKind } from '@server/lib/stack/apps';
 import type { CheckItem, StackCheck } from '@server/lib/stack/checks';
 import type { DiscoveredApp } from '@server/lib/stack/discovery';
 import type { ArrInspection } from '@server/lib/stack/inspect';
-import { suggestDefaults } from '@server/lib/stack/suggest';
+import { profileInUse, suggestDefaults } from '@server/lib/stack/suggest';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AppChoice, StackExtra } from './plan';
 import {
   againOf,
   browserUrl,
+  canTake4kToo,
   destinationsOf,
   extrasOf,
   inOrder,
   isTicked,
   itemsOf,
   missingOf,
-  profileInUse,
   statusOf,
   undoneExtras,
+  with4kToo,
 } from './plan';
 
 const app = (
@@ -49,6 +50,7 @@ const inspection = (
     ],
     metadataProfiles = [{ id: 7, name: 'Standard' }],
     instanceName = undefined,
+    fourK = undefined,
   }: Partial<ArrInspection> = {}
 ): ArrInspection => ({
   kind,
@@ -60,12 +62,14 @@ const inspection = (
   tags: [],
   downloadClients: [],
   health: [],
+  ...(fourK && { fourK }),
   suggested: suggestDefaults(
     kind,
     instanceName,
     rootFolders,
     qualityProfiles,
-    metadataProfiles
+    metadataProfiles,
+    fourK
   ),
 });
 
@@ -141,6 +145,44 @@ describe('destinationsOf', () => {
     assert.deepEqual(destinationsOf(radarr, { is4k: true }), [
       { what: 'movies4k', folder: '/data', profile: 'Ultra-HD' },
     ]);
+  });
+
+  it('sends 4K to the same server when that is set up for it', () => {
+    const profiles = [
+      { id: 1, name: 'Any' },
+      { id: 5, name: 'Ultra-HD' },
+    ];
+    const both = (profileId: number, folder?: string) =>
+      inspection('radarr', {
+        fourK: { profileId, folder, profiles, hdProfileIds: [4] },
+      });
+    const hd = { what: 'movies', folder: '/data', profile: 'HD-1080p' };
+    const uhd = { what: 'movies4k', folder: '/data', profile: 'Ultra-HD' };
+
+    assert.deepEqual(destinationsOf(both(5)), [hd, uhd]);
+    assert.deepEqual(destinationsOf(both(5, '/4k')), [
+      hd,
+      { ...uhd, folder: '/4k' },
+    ]);
+    // Turned off, or a 4K server after all
+    assert.deepEqual(destinationsOf(both(5), { fourKProfileId: null }), [hd]);
+    assert.deepEqual(destinationsOf(both(5), { is4k: true }), [uhd]);
+    // Not set up in the app: off until somebody turns it on
+    assert.deepEqual(destinationsOf(both(0)), [hd]);
+    assert.deepEqual(destinationsOf(both(0), with4kToo(both(0), {}, true)), [
+      hd,
+      uhd,
+    ]);
+    // An HD profile that takes 4K too rules it out
+    assert.deepEqual(destinationsOf(both(5), { profileId: 1 }), [
+      { ...hd, profile: 'Any' },
+    ]);
+    assert.deepEqual(with4kToo(both(5), { profileId: 1 }, true), {
+      profileId: 4,
+      fourKProfileId: 5,
+    });
+    assert.equal(canTake4kToo(both(5)), true);
+    assert.equal(canTake4kToo(inspection('radarr')), false);
   });
 
   it('has one for each format of a book server, without the ones turned off', () => {

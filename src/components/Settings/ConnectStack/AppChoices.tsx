@@ -5,12 +5,13 @@ import type {
   StackProfile,
   StackRootFolder,
 } from '@server/lib/stack/inspect';
+import { fourKProfileInUse, profileInUse } from '@server/lib/stack/suggest';
 import type { ReactNode } from 'react';
 import { useId } from 'react';
 import { useIntl } from 'react-intl';
 import { rowControl } from './parts';
 import type { AppChoice } from './plan';
-import { bookOptions, profileInUse, requestsOf } from './plan';
+import { bookOptions, canTake4kToo, requestsOf, with4kToo } from './plan';
 
 const messages = defineMessages('components.Settings.ConnectStack', {
   connectThis: 'Connect {app} to Allseerr',
@@ -18,6 +19,8 @@ const messages = defineMessages('components.Settings.ConnectStack', {
   quality: 'Quality',
   metadata: 'Metadata profile',
   is4k: 'This one is for 4K',
+  also4k: 'Use it for 4K too',
+  quality4k: 'Quality for 4K',
   ebooks: 'Ebooks',
   audiobooks: 'Audiobooks',
   formatOff: 'Do not use it for these',
@@ -102,6 +105,8 @@ const AppChoices = ({
   const { suggested } = arr;
   const requests = requestsOf(arr.kind);
   const set = (part: AppChoice) => onChange({ ...choice, ...part });
+  const profile4k = fourKProfileInUse(arr, choice);
+  const { fourK } = arr;
 
   const folders = (options: StackRootFolder[]) =>
     options.map((folder) => (
@@ -220,8 +225,23 @@ const AppChoices = ({
                 value={profileInUse(arr, choice) ?? ''}
                 onChange={(picked) => set({ profileId: Number(picked) })}
               >
-                {profiles(arr.qualityProfiles)}
+                {profiles(
+                  profile4k === undefined
+                    ? arr.qualityProfiles
+                    : arr.qualityProfiles.filter(({ id }) =>
+                        fourK?.hdProfileIds.includes(id)
+                      )
+                )}
               </Pick>
+              {profile4k !== undefined && (
+                <Pick
+                  label={intl.formatMessage(messages.quality4k)}
+                  value={profile4k}
+                  onChange={(picked) => set({ fourKProfileId: Number(picked) })}
+                >
+                  {profiles(fourK?.profiles ?? [])}
+                </Pick>
+              )}
               {requests === 'music' &&
                 metadata(
                   arr.metadataProfiles ?? [],
@@ -229,7 +249,15 @@ const AppChoices = ({
                   'metadataProfileId'
                 )}
             </div>
-            {requests !== 'music' && (
+            {canTake4kToo(arr) && !(choice.is4k ?? suggested.is4k) && (
+              <Tick
+                label={intl.formatMessage(messages.also4k)}
+                checked={profile4k !== undefined}
+                onChange={(on) => onChange(with4kToo(arr, choice, on))}
+              />
+            )}
+            {/* One that takes both is not a 4K server */}
+            {requests !== 'music' && profile4k === undefined && (
               <Tick
                 label={intl.formatMessage(messages.is4k)}
                 checked={choice.is4k ?? suggested.is4k}

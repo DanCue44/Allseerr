@@ -45,6 +45,7 @@ import type {
   GrimmorySettingsResponse,
   NoBookEndsSyncSettingsResponse,
 } from '@server/interfaces/api/settingsInterfaces';
+import type { FourKOptions } from '@server/lib/movieCopies';
 import { getDefaultRadarr, servesBoth } from '@server/lib/movieCopies';
 import type {
   BazarrSettings,
@@ -221,14 +222,7 @@ export interface DVRTestResponse {
 
 export type RadarrTestResponse = DVRTestResponse & {
   /** Only from a server that can keep several copies of a movie */
-  fourK?: {
-    /** The profile the server uses for 4K copies, 0 for none */
-    profileId: number;
-    /** The profiles that take 4K */
-    profiles: { id: number; name: string }[];
-    /** The profiles that take no 4K */
-    hdProfileIds: number[];
-  };
+  fourK?: FourKOptions;
 };
 
 export type SonarrTestResponse = DVRTestResponse & {

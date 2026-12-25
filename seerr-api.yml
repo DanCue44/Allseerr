@@ -8182,6 +8182,10 @@ paths:
                             type: number
                           is4k:
                             type: boolean
+                          fourKProfileId:
+                            type: number
+                            nullable: true
+                            description: For a Radarr that can keep several copies of a movie, the profile for 4K requests; null sends it HD requests only
                           audiobookRootFolder:
                             type: string
                             nullable: true
