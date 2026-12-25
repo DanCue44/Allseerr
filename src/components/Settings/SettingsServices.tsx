@@ -388,7 +388,12 @@ const ServerInstance = ({
   );
 };
 
-const SettingsServices = () => {
+interface SettingsServicesProps {
+  /** Shown as a step of the setup, where the other settings pages are closed */
+  isSetupSettings?: boolean;
+}
+
+const SettingsServices = ({ isSetupSettings }: SettingsServicesProps) => {
   const intl = useIntl();
   const {
     data: radarrData,
@@ -652,7 +657,7 @@ const SettingsServices = () => {
           intl.formatMessage(globalMessages.settings),
         ]}
       />
-      <ConnectStackCard />
+      {!isSetupSettings && <ConnectStackCard />}
       <div className="mb-6">
         <h3 className="heading">
           {intl.formatMessage(messages.radarrsettings)}

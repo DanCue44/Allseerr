@@ -15,7 +15,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
 import SettingsJellyfin from '@app/components/Settings/SettingsJellyfin';
 import SettingsPlex from '@app/components/Settings/SettingsPlex';
-import SettingsServices from '@app/components/Settings/SettingsServices';
+import SetupServices from '@app/components/Setup/SetupServices';
 import SetupSteps from '@app/components/Setup/SetupSteps';
 import useInterfaceStyle from '@app/hooks/useInterfaceStyle';
 import useLocale from '@app/hooks/useLocale';
@@ -25,7 +25,7 @@ import { MediaServerType } from '@server/constants/server';
 import type { Library } from '@server/lib/settings';
 import axios from 'axios';
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 import SetupLogin from './SetupLogin';
@@ -37,8 +37,6 @@ const messages = defineMessages('components.Setup', {
   configplex: 'Configure Plex',
   configemby: 'Configure Emby',
   setup: 'Setup',
-  finish: 'Finish Setup',
-  finishing: 'Finishing…',
   continue: 'Continue',
   servertype: 'Choose Server Type',
   signin: 'Sign In',
@@ -61,7 +59,11 @@ const Setup = () => {
   const { locale } = useLocale();
   const settings = useSettings();
 
-  const finishSetup = async () => {
+  // Where to go when the setup is done. The effect below goes there as well.
+  const nextPage = useRef('/');
+
+  const finishSetup = async (page: string) => {
+    nextPage.current = page;
     setIsUpdating(true);
     const response = await axios.post<{ initialized: boolean }>(
       '/api/v1/settings/initialize'
@@ -72,7 +74,7 @@ const Setup = () => {
       await axios.post('/api/v1/settings/main', { locale });
       mutate('/api/v1/settings/public');
 
-      router.push('/');
+      router.push(page);
     }
   };
 
@@ -100,7 +102,7 @@ const Setup = () => {
 
   useEffect(() => {
     if (settings.currentSettings.initialized) {
-      router.push('/');
+      router.push(nextPage.current);
     }
 
     if (
@@ -327,24 +329,10 @@ const Setup = () => {
             </div>
           )}
           {currentStep === 4 && (
-            <div>
-              <SettingsServices />
-              <div className="actions">
-                <div className="flex justify-end">
-                  <span className="ml-3 inline-flex rounded-md shadow-sm">
-                    <Button
-                      buttonType="primary"
-                      onClick={() => finishSetup()}
-                      disabled={isUpdating}
-                    >
-                      {isUpdating
-                        ? intl.formatMessage(messages.finishing)
-                        : intl.formatMessage(messages.finish)}
-                    </Button>
-                  </span>
-                </div>
-              </div>
-            </div>
+            <SetupServices
+              isFinishing={isUpdating}
+              onFinish={(page) => void finishSetup(page)}
+            />
           )}
         </div>
       </div>
