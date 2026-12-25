@@ -8,6 +8,8 @@ import RadarrAPI from '@server/api/servarr/radarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
 import { usesChaptarr } from '@server/constants/bookService';
 import { MediaType } from '@server/constants/media';
+import { servesBoth } from '@server/lib/movieCopies';
+import { markDownloads } from '@server/lib/movieCopyActions';
 import { getSettings } from '@server/lib/settings';
 import { checkStuckBookDownloads } from '@server/lib/stuckBookDownloads';
 import logger from '@server/logger';
@@ -32,6 +34,8 @@ export interface DownloadingItem {
   episode?: EpisodeNumberResult;
   // Books only: the format being downloaded, when Chaptarr says
   bookFormat?: ChaptarrMediaType;
+  // Movies on a server that takes HD and 4K requests only: which it is
+  is4k?: boolean;
 }
 
 /**
@@ -67,14 +71,16 @@ class DownloadTracker {
 
   public getMovieProgress(
     serverId: number,
-    externalServiceId: number
+    externalServiceId: number,
+    is4k = false
   ): DownloadingItem[] {
     if (!this.radarrServers[serverId]) {
       return [];
     }
 
     return this.radarrServers[serverId].filter(
-      (item) => item.externalId === externalServiceId
+      (item) =>
+        item.externalId === externalServiceId && (item.is4k ?? is4k) === is4k
     );
   }
 
@@ -162,8 +168,19 @@ class DownloadTracker {
           try {
             await radarr.refreshMonitoredDownloads();
             const queueItems = await radarr.getQueue();
+            const serverForBoth = settings.radarr.find(
+              (rs) =>
+                servesBoth(rs) &&
+                rs.hostname === server.hostname &&
+                rs.port === server.port &&
+                rs.baseUrl === server.baseUrl
+            );
+            const items: ((typeof queueItems)[number] & { is4k?: boolean })[] =
+              serverForBoth
+                ? await markDownloads(radarr, serverForBoth, queueItems)
+                : queueItems;
 
-            this.radarrServers[server.id] = queueItems.map((item) => ({
+            this.radarrServers[server.id] = items.map((item) => ({
               externalId: item.movieId,
               estimatedCompletionTime: new Date(item.estimatedCompletionTime),
               mediaType: MediaType.MOVIE,
@@ -173,6 +190,7 @@ class DownloadTracker {
               timeLeft: item.timeleft,
               title: item.title,
               downloadId: item.downloadId,
+              ...(item.is4k !== undefined && { is4k: item.is4k }),
             }));
 
             if (queueItems.length > 0) {

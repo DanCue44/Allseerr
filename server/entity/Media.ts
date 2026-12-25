@@ -614,7 +614,8 @@ class Media {
       ) {
         this.downloadStatus4k = downloadTracker.getMovieProgress(
           this.serviceId4k,
-          this.externalServiceId4k
+          this.externalServiceId4k,
+          true
         );
       }
     }

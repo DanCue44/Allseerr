@@ -28,7 +28,9 @@ import type {
   DownloadsResponse,
 } from '@server/interfaces/api/downloadInterfaces';
 import { ArrActionError, searchAgain } from '@server/lib/arrActions';
-import type { DVRSettings } from '@server/lib/settings';
+import { servesBoth } from '@server/lib/movieCopies';
+import { createRadarr, markDownloads } from '@server/lib/movieCopyActions';
+import type { DVRSettings, RadarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import { getStatusMessages } from '@server/lib/stuckDownloads';
 import logger from '@server/logger';
@@ -70,9 +72,14 @@ export interface QueueRecord {
   indexer?: string;
   seeders?: number;
   leechers?: number;
-  quality?: { quality?: { name?: string } };
+  quality?: { quality?: { name?: string; resolution?: number } };
   outputPath?: string;
   movieId?: number;
+  // The copy of the movie, on a Radarr server that can keep several
+  movieVersionId?: number | null;
+  // Set for a server that takes HD and 4K requests, others are one or the
+  // other
+  is4k?: boolean;
   movie?: {
     title?: string;
     year?: number;
@@ -162,6 +169,19 @@ const serviceName = (service: DownloadService) =>
   service === 'chaptarr'
     ? bookServiceName(getSettings().bookService)
     : SERVICE_NAMES[service];
+
+/**
+ * The setting of a group that takes HD and 4K requests, if one does
+ */
+const getServerForBoth = ({
+  service,
+  serverIds,
+}: DownloadServerGroup): RadarrSettings | undefined =>
+  service === 'radarr'
+    ? getSettings().radarr.find(
+        (server) => serverIds.includes(server.id) && servesBoth(server)
+      )
+    : undefined;
 
 const sameAddress = (a: DVRSettings, b: DVRSettings) =>
   a.hostname === b.hostname && a.port === b.port && a.baseUrl === b.baseUrl;
@@ -475,7 +495,7 @@ const mapRecord = (
       service: group.service,
       serverId: group.server.id,
       serverName: group.server.name || serviceName(group.service),
-      is4k: !!group.server.is4k,
+      is4k: record.is4k ?? !!group.server.is4k,
       ...described,
       releaseTitle: record.title ?? '',
       protocol: toProtocol(record.protocol),
@@ -652,10 +672,9 @@ export const linkDownloads = async (
   }
 
   const ids = group.serverIds;
-  const is4k = !!group.server.is4k;
   const refs = downloads.map(({ ref }) => ref);
   const where: FindOptionsWhere<Media>[] = [];
-  let byArrId: (media: Media, ref: DownloadRef) => boolean;
+  let byArrId: (media: Media, ref: DownloadRef, is4k: boolean) => boolean;
   let byForeignId: (media: Media, ref: DownloadRef) => boolean;
 
   switch (group.service) {
@@ -669,16 +688,19 @@ export const linkDownloads = async (
       const tmdbIds = unique(refs.map((ref) => ref.tmdbId));
       const tvdbIds = unique(refs.map((ref) => ref.tvdbId));
 
-      if (arrIds.length) {
-        where.push(
-          is4k
-            ? {
-                mediaType,
-                serviceId4k: In(ids),
-                externalServiceId4k: In(arrIds),
-              }
-            : { mediaType, serviceId: In(ids), externalServiceId: In(arrIds) }
-        );
+      if (arrIds.length && downloads.some(({ item }) => item.is4k)) {
+        where.push({
+          mediaType,
+          serviceId4k: In(ids),
+          externalServiceId4k: In(arrIds),
+        });
+      }
+      if (arrIds.length && downloads.some(({ item }) => !item.is4k)) {
+        where.push({
+          mediaType,
+          serviceId: In(ids),
+          externalServiceId: In(arrIds),
+        });
       }
       if (tmdbIds.length) {
         where.push({ mediaType, tmdbId: In(tmdbIds) });
@@ -687,7 +709,7 @@ export const linkDownloads = async (
         where.push({ mediaType, tvdbId: In(tvdbIds) });
       }
 
-      byArrId = (media, ref) =>
+      byArrId = (media, ref, is4k) =>
         media.mediaType === mediaType &&
         !!arrIdOf(ref) &&
         (is4k
@@ -774,7 +796,7 @@ export const linkDownloads = async (
 
   for (const { item, ref } of downloads) {
     const media =
-      medias.find((m) => byArrId(m, ref)) ??
+      medias.find((m) => byArrId(m, ref, item.is4k)) ??
       medias.find((m) => byForeignId(m, ref));
 
     if (!media) {
@@ -800,7 +822,7 @@ export const linkDownloads = async (
     item.olId = media.olId || undefined;
     item.target = getTarget(group, item, bookFormat);
     item.requester = pickRequester(media, {
-      is4k,
+      is4k: item.is4k,
       bookFormat,
       seasonNumber: item.seasonNumber,
     });
@@ -814,7 +836,7 @@ const getTarget = (
 ): ArrTarget => {
   switch (group.service) {
     case 'radarr':
-      return { is4k: !!group.server.is4k };
+      return { is4k: item.is4k };
     case 'sonarr':
       return {
         is4k: !!group.server.is4k,
@@ -840,7 +862,14 @@ export const loadServerDownloads = async (
   group: DownloadServerGroup,
   fetch: (group: DownloadServerGroup) => Promise<QueueRecord[]> = fetchQueue
 ): Promise<MappedDownload[]> => {
-  const downloads = mapQueueRecords(group, await fetch(group));
+  const records = await fetch(group);
+  const serverForBoth = getServerForBoth(group);
+  const downloads = mapQueueRecords(
+    group,
+    serverForBoth
+      ? await markDownloads(createRadarr(serverForBoth), serverForBoth, records)
+      : records
+  );
 
   try {
     await linkDownloads(group, downloads);
