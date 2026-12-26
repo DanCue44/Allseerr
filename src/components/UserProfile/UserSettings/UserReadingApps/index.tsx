@@ -5,8 +5,8 @@ import ConfirmButton from '@app/components/Common/ConfirmButton';
 import HeadphonesIcon from '@app/components/Common/HeadphonesIcon';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import EreaderDialog from '@app/components/ReadingApps/EreaderDialog';
 import {
-  EreaderLoginBox,
   NewPasswordBox,
   purposeMessage,
 } from '@app/components/ReadingApps/common';
@@ -18,12 +18,10 @@ import {
   ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
   BookOpenIcon,
-  DeviceTabletIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline';
 import type { UserAccessApp } from '@server/constants/userAccess';
 import type {
-  EreaderLogin,
   NewAppPassword,
   ReadingAppSetupResult,
   ReadingAppStatus,
@@ -52,7 +50,7 @@ const messages = defineMessages(
       'This is the {app} account you already had. Sign in with the password you already use.',
     newPassword: 'Show a new password',
     confirmNewPassword: 'Replace my password',
-    newPasswordHint: 'This replaces your current {app} password.',
+    newPasswordHint: 'A new password replaces your current {app} password.',
     available: 'You have access to {app}. Set up your account in one tap.',
     setUp: 'Set up',
     notGranted: 'You do not have access to {app} yet.',
@@ -65,10 +63,10 @@ const messages = defineMessages(
     passwordError: 'Something went wrong while making a new password.',
     requestError: 'Something went wrong while asking for access.',
     requestSuccess: 'Asked an admin for access to {app}.',
-    connectEreader: 'Connect an e-reader',
-    connectEreaderHint:
-      'For an e-reader with CrossPoint (such as Xteink) or KOReader. Stop reading there and the audiobook continues from the same place, and the other way around. Connecting again replaces the password.',
-    ereaderError: 'Your e-reader could not be connected. Try again later.',
+    ereader: 'E-reader',
+    ereaderHint:
+      'Keep an e-reader with CrossPoint or KOReader at the same place as the audiobook.',
+    connectEreader: 'Connect',
   }
 );
 
@@ -88,7 +86,7 @@ const UserReadingApps = () => {
   const [passwords, setPasswords] = useState<
     Partial<Record<UserAccessApp, NewAppPassword>>
   >({});
-  const [ereader, setEreader] = useState<EreaderLogin | null>(null);
+  const [isEreaderOpen, setIsEreaderOpen] = useState(false);
   const url = user ? `/api/v1/user/${user.id}/settings/apps` : null;
   const { data, error, mutate } = useSWR<ReadingAppsResponse>(url);
   const highlighted =
@@ -158,24 +156,6 @@ const UserReadingApps = () => {
     }
   };
 
-  const connectEreader = async () => {
-    setBusy('audiobookshelf');
-
-    try {
-      const response = await axios.post<EreaderLogin>(
-        `${url}/audiobookshelf/ereader`
-      );
-      setEreader(response.data);
-    } catch {
-      addToast(intl.formatMessage(messages.ereaderError), {
-        appearance: 'error',
-        autoDismiss: true,
-      });
-    } finally {
-      setBusy(null);
-    }
-  };
-
   if (!user || (!data && !error)) {
     return <LoadingSpinner />;
   }
@@ -207,177 +187,202 @@ const UserReadingApps = () => {
               data.ereaderSync &&
               status.app === 'audiobookshelf' &&
               status.state === 'ready';
+            const canShowNewPassword =
+              status.state === 'ready' &&
+              status.canResetPassword &&
+              !status.signInWithAllseerr &&
+              !password;
 
             return (
               <li
                 key={status.app}
                 id={`reading-app-${status.app}`}
-                className={`rounded-xl p-4 ring-1 sm:p-5 ${
+                className={`overflow-hidden rounded-2xl ring-1 ${
                   highlighted === status.app
                     ? 'ring-2 ring-as-accent'
                     : 'ring-as-line'
                 }`}
                 data-testid={`reading-app-${status.app}`}
               >
-                <div className="flex items-start gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-as-tile text-as-ink-muted">
-                    <AppIcon app={status.app} />
+                <div className="p-4 sm:p-6">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-as-tile text-as-ink-muted">
+                      <AppIcon app={status.app} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-base font-semibold text-as-ink">
+                        {app}
+                      </div>
+                      <div className="text-sm text-as-ink-muted">
+                        {intl.formatMessage(purposeMessage(status))}
+                      </div>
+                    </div>
+                    {status.state === 'ready' && (
+                      <Badge badgeType="success">
+                        {intl.formatMessage(messages.ready)}
+                      </Badge>
+                    )}
+                    {status.state === 'requested' && (
+                      <Badge badgeType="warning">
+                        {intl.formatMessage(messages.requested)}
+                      </Badge>
+                    )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold">{app}</span>
-                      {status.state === 'ready' && (
-                        <Badge badgeType="success">
-                          {intl.formatMessage(messages.ready)}
-                        </Badge>
-                      )}
-                      {status.state === 'requested' && (
-                        <Badge badgeType="warning">
-                          {intl.formatMessage(messages.requested)}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="text-sm text-as-ink-muted">
-                      {intl.formatMessage(purposeMessage(status))}
-                    </div>
 
-                    <div className="mt-3 text-sm">
+                  <div className="mt-4 gap-6 text-sm leading-6 text-as-ink-muted sm:flex sm:items-center sm:justify-between">
+                    <div className="min-w-0 max-w-prose space-y-1 text-pretty">
                       {status.state === 'ready' && (
                         <>
                           {status.username && (
-                            <p>
+                            <p className="text-as-ink-soft">
                               {intl.formatMessage(messages.signedInAs, {
                                 username: (
-                                  <code key="username">{status.username}</code>
+                                  <strong
+                                    key="username"
+                                    className="font-semibold text-as-ink [overflow-wrap:anywhere]"
+                                  >
+                                    {status.username}
+                                  </strong>
                                 ),
                               })}
                             </p>
                           )}
                           {status.ownAccount && (
-                            <p className="mt-1 text-as-ink-muted">
+                            <p>
                               {intl.formatMessage(messages.ownAccount, { app })}
                             </p>
                           )}
                           {status.signInWithAllseerr && (
-                            <p className="mt-1 text-as-ink-muted">
+                            <p>
                               {intl.formatMessage(messages.signInWithAllseerr, {
                                 app,
                               })}
                             </p>
                           )}
-                          <div className="mt-3 flex flex-wrap gap-3">
-                            {status.publicUrl && (
-                              <Button
-                                as="a"
-                                href={status.publicUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                buttonType="primary"
-                              >
-                                <ArrowTopRightOnSquareIcon />
-                                <span>
-                                  {intl.formatMessage(messages.open, { app })}
-                                </span>
-                              </Button>
-                            )}
-                            {status.canResetPassword &&
-                              !status.signInWithAllseerr &&
-                              !password && (
-                                <ConfirmButton
-                                  onClick={() => run(status, 'password')}
-                                  confirmText={intl.formatMessage(
-                                    messages.confirmNewPassword
-                                  )}
-                                >
-                                  <KeyIcon />
-                                  <span>
-                                    {intl.formatMessage(messages.newPassword)}
-                                  </span>
-                                </ConfirmButton>
-                              )}
-                          </div>
-                          {status.canResetPassword &&
-                            !status.signInWithAllseerr &&
-                            !password && (
-                              <p className="mt-2 text-xs text-as-ink-faint">
-                                {intl.formatMessage(messages.newPasswordHint, {
-                                  app,
-                                })}
-                              </p>
-                            )}
+                          {canShowNewPassword && (
+                            <p>
+                              {intl.formatMessage(messages.newPasswordHint, {
+                                app,
+                              })}
+                            </p>
+                          )}
                         </>
                       )}
                       {status.state === 'available' && (
-                        <>
-                          <p>
-                            {intl.formatMessage(messages.available, { app })}
-                          </p>
-                          <Button
-                            className="mt-3"
-                            buttonType="primary"
-                            onClick={() => run(status, 'setup')}
-                            disabled={isBusy}
-                          >
-                            <span>{intl.formatMessage(messages.setUp)}</span>
-                          </Button>
-                        </>
+                        <p>{intl.formatMessage(messages.available, { app })}</p>
                       )}
                       {status.state === 'notGranted' && (
-                        <>
-                          <p>
-                            {intl.formatMessage(messages.notGranted, { app })}
-                          </p>
-                          <Button
-                            className="mt-3"
-                            onClick={() => run(status, 'request-access')}
-                            disabled={isBusy}
-                          >
-                            <span>
-                              {intl.formatMessage(messages.askForAccess)}
-                            </span>
-                          </Button>
-                        </>
+                        <p>
+                          {intl.formatMessage(messages.notGranted, { app })}
+                        </p>
                       )}
                       {status.state === 'requested' && (
-                        <p className="text-as-ink-muted">
+                        <p>
                           {intl.formatMessage(messages.requestedDescription)}
                         </p>
                       )}
                       {status.state === 'error' && (
-                        <>
-                          <p>{intl.formatMessage(messages.error, { app })}</p>
-                          <Button
-                            className="mt-3"
-                            onClick={() => run(status, 'setup')}
-                            disabled={isBusy}
-                          >
-                            <ArrowPathIcon />
-                            <span>{intl.formatMessage(messages.tryAgain)}</span>
-                          </Button>
-                        </>
+                        <p>{intl.formatMessage(messages.error, { app })}</p>
                       )}
                     </div>
-                    {password && <NewPasswordBox password={password} />}
-                    {canConnectEreader && (
-                      <div className="mt-4 text-sm">
-                        <Button onClick={connectEreader} disabled={isBusy}>
-                          <DeviceTabletIcon />
+
+                    <div className="mt-4 flex shrink-0 flex-col-reverse gap-3 empty:hidden sm:mt-0 sm:flex-row sm:flex-wrap sm:justify-end">
+                      {canShowNewPassword && (
+                        <ConfirmButton
+                          onClick={() => run(status, 'password')}
+                          confirmText={intl.formatMessage(
+                            messages.confirmNewPassword
+                          )}
+                        >
+                          <KeyIcon />
                           <span>
-                            {intl.formatMessage(messages.connectEreader)}
+                            {intl.formatMessage(messages.newPassword)}
+                          </span>
+                        </ConfirmButton>
+                      )}
+                      {status.state === 'ready' && status.publicUrl && (
+                        <Button
+                          as="a"
+                          href={status.publicUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          buttonType="primary"
+                        >
+                          <ArrowTopRightOnSquareIcon />
+                          <span>
+                            {intl.formatMessage(messages.open, { app })}
                           </span>
                         </Button>
-                        <p className="mt-2 text-xs text-as-ink-faint">
-                          {intl.formatMessage(messages.connectEreaderHint)}
-                        </p>
-                        {ereader && <EreaderLoginBox login={ereader} />}
-                      </div>
-                    )}
+                      )}
+                      {status.state === 'available' && (
+                        <Button
+                          buttonType="primary"
+                          onClick={() => run(status, 'setup')}
+                          disabled={isBusy}
+                        >
+                          <span>{intl.formatMessage(messages.setUp)}</span>
+                        </Button>
+                      )}
+                      {status.state === 'notGranted' && (
+                        <Button
+                          onClick={() => run(status, 'request-access')}
+                          disabled={isBusy}
+                        >
+                          <span>
+                            {intl.formatMessage(messages.askForAccess)}
+                          </span>
+                        </Button>
+                      )}
+                      {status.state === 'error' && (
+                        <Button
+                          onClick={() => run(status, 'setup')}
+                          disabled={isBusy}
+                        >
+                          <ArrowPathIcon />
+                          <span>{intl.formatMessage(messages.tryAgain)}</span>
+                        </Button>
+                      )}
+                    </div>
                   </div>
+                  {password && (
+                    <div className="sm:max-w-lg">
+                      <NewPasswordBox password={password} />
+                    </div>
+                  )}
                 </div>
+
+                {canConnectEreader && (
+                  <div className="flex items-center gap-4 border-t border-as-line p-4 sm:px-6">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <div className="font-semibold text-as-ink">
+                        {intl.formatMessage(messages.ereader)}
+                      </div>
+                      <p className="mt-0.5 leading-5 text-as-ink-muted">
+                        {intl.formatMessage(messages.ereaderHint)}
+                      </p>
+                    </div>
+                    <Button
+                      className="shrink-0"
+                      onClick={() => setIsEreaderOpen(true)}
+                      aria-label={`${intl.formatMessage(
+                        messages.connectEreader
+                      )}: ${intl.formatMessage(messages.ereader)}`}
+                    >
+                      <span>{intl.formatMessage(messages.connectEreader)}</span>
+                    </Button>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
+      )}
+      {url && (
+        <EreaderDialog
+          show={isEreaderOpen}
+          url={url}
+          onClose={() => setIsEreaderOpen(false)}
+        />
       )}
     </>
   );

@@ -1,12 +1,13 @@
-import CopyButton from '@app/components/Settings/CopyButton';
 import defineMessages from '@app/utils/defineMessages';
+import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import type { ReadingKind } from '@server/constants/userAccess';
 import type {
-  EreaderLogin,
   NewAppPassword,
   ReadingAppStatus,
 } from '@server/interfaces/api/userAccessInterfaces';
+import { Fragment } from 'react';
 import { useIntl } from 'react-intl';
+import useClipboard from 'react-use-clipboard';
 
 export type { ReadingKind };
 
@@ -25,14 +26,7 @@ export const readingAppMessages = defineMessages('components.ReadingApps', {
   shownOnce:
     'This password is shown only now. Copy it or note it somewhere safe.',
   emailed: 'We also emailed it to you.',
-  ereaderIntro: 'Enter this on your e-reader:',
-  ereaderAddress: 'Server',
-  ereaderCrossPoint:
-    'CrossPoint: open Settings, then CrossPoint Sync, and enter the three values. Set Server Type to KoSync and Document Matching to Binary, then choose Authenticate. In a book, use Sync Progress.',
-  ereaderKoReader:
-    'KOReader: in a book, open Tools, then Progress sync. Set the custom sync server, then log in. Do not register.',
-  ereaderSameFile:
-    'The book on your e-reader must be the EPUB from Audiobookshelf, not a converted copy.',
+  copy: 'Copy {label}',
 });
 
 /**
@@ -92,6 +86,54 @@ export const dismissForever = (name: string, userId: number): void => {
   }
 };
 
+interface LoginValue {
+  label: string;
+  value: string;
+}
+
+const LoginValueRow = ({ label, value }: LoginValue) => {
+  const intl = useIntl();
+  const [isCopied, copy] = useClipboard(value, { successDuration: 1500 });
+  const Icon = isCopied ? CheckIcon : ClipboardDocumentIcon;
+
+  return (
+    <div className="flex items-center gap-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <dt className="text-xs text-as-ink-muted">{label}</dt>
+        <dd className="mt-0.5 font-mono text-[15px] leading-6 text-as-ink [overflow-wrap:anywhere]">
+          {/* A long address breaks before its path, not inside a word */}
+          {value.split(/(?<=[^:/])(?=\/)/).map((part, index) => (
+            <Fragment key={index}>
+              {index > 0 && <wbr />}
+              {part}
+            </Fragment>
+          ))}
+        </dd>
+      </div>
+      <button
+        type="button"
+        onClick={() => copy()}
+        aria-label={intl.formatMessage(readingAppMessages.copy, { label })}
+        className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-as-ink-muted transition hover:bg-as-line hover:text-as-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-as-accent"
+      >
+        <Icon className="h-5 w-5" />
+      </button>
+    </div>
+  );
+};
+
+/**
+ * What to sign in with, each with a copy button. Nothing is cut off, as it
+ * may be typed by hand on another device.
+ */
+export const LoginValues = ({ values }: { values: LoginValue[] }) => (
+  <dl className="divide-y divide-as-line rounded-xl bg-as-tile px-4 py-1">
+    {values.map((value) => (
+      <LoginValueRow key={value.label} {...value} />
+    ))}
+  </dl>
+);
+
 /**
  * A new username and password, with copy buttons, shown once
  */
@@ -99,74 +141,24 @@ export const NewPasswordBox = ({ password }: { password: NewAppPassword }) => {
   const intl = useIntl();
 
   return (
-    <div
-      className="mt-4 rounded-xl p-4 ring-1 ring-as-line"
-      data-testid="reading-app-password"
-    >
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 text-sm">
-        <span className="text-as-ink-muted">
-          {intl.formatMessage(readingAppMessages.username)}
-        </span>
-        <code className="truncate">{password.username}</code>
-        <CopyButton textToCopy={password.username} />
-        <span className="text-as-ink-muted">
-          {intl.formatMessage(readingAppMessages.password)}
-        </span>
-        <code className="truncate">{password.password}</code>
-        <CopyButton textToCopy={password.password} />
-      </div>
-      <p className="mt-3 text-xs text-as-ink-muted">
+    <div className="mt-4" data-testid="reading-app-password">
+      <LoginValues
+        values={[
+          {
+            label: intl.formatMessage(readingAppMessages.username),
+            value: password.username,
+          },
+          {
+            label: intl.formatMessage(readingAppMessages.password),
+            value: password.password,
+          },
+        ]}
+      />
+      <p className="mt-3 text-sm text-as-ink-muted">
         {intl.formatMessage(readingAppMessages.shownOnce)}
         {password.emailed &&
           ` ${intl.formatMessage(readingAppMessages.emailed)}`}
       </p>
-    </div>
-  );
-};
-
-/**
- * What to type into an e-reader, shown once. Nothing is cut off, as it is
- * typed by hand.
- */
-export const EreaderLoginBox = ({ login }: { login: EreaderLogin }) => {
-  const intl = useIntl();
-  const values = [
-    { label: readingAppMessages.ereaderAddress, value: login.address },
-    { label: readingAppMessages.username, value: login.username },
-    { label: readingAppMessages.password, value: login.password },
-  ];
-
-  return (
-    <div
-      className="mt-4 max-w-xl rounded-xl p-4 text-sm ring-1 ring-as-line"
-      data-testid="ereader-login"
-    >
-      <p className="font-semibold">
-        {intl.formatMessage(readingAppMessages.ereaderIntro)}
-      </p>
-      <dl className="mt-3 space-y-3">
-        {values.map(({ label, value }) => (
-          <div key={label.id} className="flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <dt className="text-xs text-as-ink-muted">
-                {intl.formatMessage(label)}
-              </dt>
-              <dd>
-                <code className="break-all">{value}</code>
-              </dd>
-            </div>
-            <CopyButton textToCopy={value} />
-          </div>
-        ))}
-      </dl>
-      <p className="mt-3 text-xs text-as-ink-muted">
-        {intl.formatMessage(readingAppMessages.shownOnce)}
-      </p>
-      <div className="mt-4 space-y-2 text-as-ink-muted">
-        <p>{intl.formatMessage(readingAppMessages.ereaderCrossPoint)}</p>
-        <p>{intl.formatMessage(readingAppMessages.ereaderKoReader)}</p>
-        <p>{intl.formatMessage(readingAppMessages.ereaderSameFile)}</p>
-      </div>
     </div>
   );
 };
