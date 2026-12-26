@@ -121,6 +121,10 @@ describe('getProxiedPath', () => {
       getProxiedPath('/api/v1/me/data/ratings'),
       '/api/v1/me/data/ratings'
     );
+    assert.strictEqual(
+      getProxiedPath('/kosync/syncs/progress/abc?position_kinds=locator'),
+      '/kosync/syncs/progress/abc?position_kinds=locator'
+    );
   });
 
   it('refuses the admin API and anything that could climb out', () => {
@@ -133,6 +137,9 @@ describe('getProxiedPath', () => {
       '/api/v1/me%2fadmin',
       '/api/v1/me\\admin',
       '/docs',
+      '/kosync',
+      '/kosync/../api/v1/admin/status',
+      '/kosync/%2e%2e/api/v1/admin/status',
       '/openapi.json',
       '/',
     ]) {
@@ -228,6 +235,41 @@ describe('NoBookEnds Sync proxy', () => {
       `${NOBOOKENDS_SYNC_PROXY_PATH}/api/v1/me/data/ratings`
     );
 
+    assert.strictEqual(res.status, 405);
+  });
+
+  it('forwards what an e-reader sends, with its own sign in', async () => {
+    const res = await request(app)
+      .put(`${NOBOOKENDS_SYNC_PROXY_PATH}/kosync/syncs/progress`)
+      .set('x-auth-user', 'reader')
+      .set('x-auth-key', 'reader-key')
+      .set('X-Api-Key', 'allseerr-key')
+      .set('Cookie', 'connect.sid=allseerr-session')
+      .send({ document: 'abc', percentage: 0.5 });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(seen[0].method, 'PUT');
+    assert.strictEqual(seen[0].url, '/kosync/syncs/progress');
+    assert.strictEqual(seen[0].headers['x-auth-user'], 'reader');
+    assert.strictEqual(seen[0].headers['x-auth-key'], 'reader-key');
+    assert.strictEqual(seen[0].headers['x-api-key'], undefined);
+    assert.strictEqual(seen[0].headers.cookie, undefined);
+    assert.deepStrictEqual(JSON.parse(seen[0].body), {
+      document: 'abc',
+      percentage: 0.5,
+    });
+  });
+
+  it('keeps the e-reader sign in out of the reader API', async () => {
+    await request(app)
+      .get(`${NOBOOKENDS_SYNC_PROXY_PATH}/api/v1/health`)
+      .set('x-auth-key', 'reader-key');
+
+    assert.strictEqual(seen[0].headers['x-auth-key'], undefined);
+
+    const res = await request(app).delete(
+      `${NOBOOKENDS_SYNC_PROXY_PATH}/kosync/syncs/progress`
+    );
     assert.strictEqual(res.status, 405);
   });
 

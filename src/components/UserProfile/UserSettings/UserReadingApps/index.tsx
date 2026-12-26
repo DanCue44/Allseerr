@@ -6,6 +6,7 @@ import HeadphonesIcon from '@app/components/Common/HeadphonesIcon';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import {
+  EreaderLoginBox,
   NewPasswordBox,
   purposeMessage,
 } from '@app/components/ReadingApps/common';
@@ -17,10 +18,12 @@ import {
   ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
   BookOpenIcon,
+  DeviceTabletIcon,
   KeyIcon,
 } from '@heroicons/react/24/outline';
 import type { UserAccessApp } from '@server/constants/userAccess';
 import type {
+  EreaderLogin,
   NewAppPassword,
   ReadingAppSetupResult,
   ReadingAppStatus,
@@ -62,6 +65,10 @@ const messages = defineMessages(
     passwordError: 'Something went wrong while making a new password.',
     requestError: 'Something went wrong while asking for access.',
     requestSuccess: 'Asked an admin for access to {app}.',
+    connectEreader: 'Connect an e-reader',
+    connectEreaderHint:
+      'For an e-reader with CrossPoint (such as Xteink) or KOReader. Stop reading there and the audiobook continues from the same place, and the other way around. Connecting again replaces the password.',
+    ereaderError: 'Your e-reader could not be connected. Try again later.',
   }
 );
 
@@ -81,6 +88,7 @@ const UserReadingApps = () => {
   const [passwords, setPasswords] = useState<
     Partial<Record<UserAccessApp, NewAppPassword>>
   >({});
+  const [ereader, setEreader] = useState<EreaderLogin | null>(null);
   const url = user ? `/api/v1/user/${user.id}/settings/apps` : null;
   const { data, error, mutate } = useSWR<ReadingAppsResponse>(url);
   const highlighted =
@@ -150,6 +158,24 @@ const UserReadingApps = () => {
     }
   };
 
+  const connectEreader = async () => {
+    setBusy('audiobookshelf');
+
+    try {
+      const response = await axios.post<EreaderLogin>(
+        `${url}/audiobookshelf/ereader`
+      );
+      setEreader(response.data);
+    } catch {
+      addToast(intl.formatMessage(messages.ereaderError), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (!user || (!data && !error)) {
     return <LoadingSpinner />;
   }
@@ -177,6 +203,10 @@ const UserReadingApps = () => {
             const app = status.name;
             const isBusy = busy === status.app;
             const password = passwords[status.app];
+            const canConnectEreader =
+              data.ereaderSync &&
+              status.app === 'audiobookshelf' &&
+              status.state === 'ready';
 
             return (
               <li
@@ -328,6 +358,20 @@ const UserReadingApps = () => {
                       )}
                     </div>
                     {password && <NewPasswordBox password={password} />}
+                    {canConnectEreader && (
+                      <div className="mt-4 text-sm">
+                        <Button onClick={connectEreader} disabled={isBusy}>
+                          <DeviceTabletIcon />
+                          <span>
+                            {intl.formatMessage(messages.connectEreader)}
+                          </span>
+                        </Button>
+                        <p className="mt-2 text-xs text-as-ink-faint">
+                          {intl.formatMessage(messages.connectEreaderHint)}
+                        </p>
+                        {ereader && <EreaderLoginBox login={ereader} />}
+                      </div>
+                    )}
                   </div>
                 </div>
               </li>

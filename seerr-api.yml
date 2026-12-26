@@ -8428,7 +8428,7 @@ paths:
     get:
       summary: NoBookEnds Sync reader API, through Allseerr
       description: |
-        While an admin turned on serving NoBookEnds Sync through Allseerr, `/api/v1/nbe-sync/api/v1/...` is streamed to the Sync server's `/api/v1/...` (health, capabilities, alignments, user data; GET, HEAD, POST and DELETE). The reader's `Authorization: Bearer <Audiobookshelf token>` is passed on untouched and checked by the Sync server with Audiobookshelf. Allseerr's cookies and keys are not passed on, the admin API is not served, bodies over 9 MB answer 413 and a Sync server that does not answer within 60 seconds answers 504. Answers 404 while the proxy is off. The NoBookEnds status carries the address in `nobookendsSync`.
+        While an admin turned on serving NoBookEnds Sync through Allseerr, `/api/v1/nbe-sync/api/v1/...` is streamed to the Sync server's `/api/v1/...` (health, capabilities, alignments, user data; GET, HEAD, POST and DELETE). `/api/v1/nbe-sync/kosync/...` is streamed to `/kosync/...` for e-readers (GET, HEAD, POST and PUT), with their `x-auth-user` and `x-auth-key` headers. The reader's `Authorization: Bearer <Audiobookshelf token>` is passed on untouched and checked by the Sync server with Audiobookshelf. Allseerr's cookies and keys are not passed on, the admin API is not served, bodies over 9 MB answer 413 and a Sync server that does not answer within 60 seconds answers 504. Answers 404 while the proxy is off. The NoBookEnds status carries the address in `nobookendsSync`.
       tags:
         - nobookends
       security: []
@@ -12258,8 +12258,52 @@ paths:
                       $ref: '#/components/schemas/ReadingAppStatus'
                   readingApps:
                     $ref: '#/components/schemas/ReadingAppChoices'
+                  ereaderSync:
+                    type: boolean
+                    description: Whether an e-reader can be connected through NoBookEnds Sync, once the user's Audiobookshelf account is ready
         '403':
           description: Another user's apps, without `MANAGE_USERS`
+  /user/{userId}/settings/apps/audiobookshelf/ereader:
+    post:
+      summary: Connect the user's e-reader
+      description: |
+        For an e-reader with KOReader or CrossPoint, which then keeps its place in step with the audiobook. NoBookEnds Sync makes a sign in for it from an Audiobookshelf API key of the user, so nobody needs an Audiobookshelf password. Connecting again replaces the password. It never gives access or changes the user's Audiobookshelf password. At most 10 tries in 15 minutes.
+      tags:
+        - users
+        - user-access
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          description: What to type into the e-reader. The password is returned only now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [address, username, password]
+                properties:
+                  address:
+                    type: string
+                    description: The sync server address
+                    example: https://sync.example.com/kosync
+                  username:
+                    type: string
+                    example: reader
+                  password:
+                    type: string
+                    example: abcd2345efgh
+        '403':
+          description: The user does not have access to Audiobookshelf
+        '404':
+          description: NoBookEnds Sync is not set up, or e-reader sync is off there
+        '409':
+          description: The Audiobookshelf account is not set up yet, is on a version without API keys, or the e-reader could not be connected
+        '429':
+          description: Too many tries
   /user/{userId}/settings/apps/{app}/setup:
     post:
       summary: Set up the user's account in a reading app

@@ -3,11 +3,16 @@ import { isUserAccessApp } from '@server/constants/userAccess';
 import { getRepository } from '@server/datasource';
 import { User } from '@server/entity/User';
 import type {
+  EreaderLogin,
   NewAppPassword,
   ReadingAppSetupResult,
   ReadingAppStatus,
   ReadingAppsResponse,
 } from '@server/interfaces/api/userAccessInterfaces';
+import {
+  connectEreader,
+  isEreaderSyncAvailable,
+} from '@server/lib/ereaderSync';
 import {
   ReadingAppError,
   getReadingAppChoices,
@@ -68,6 +73,7 @@ readingAppsRoutes.get<{ id: string }, ReadingAppsResponse>(
     return res.status(200).json({
       apps: await getReadingApps(user),
       readingApps: getReadingAppChoices(),
+      ereaderSync: await isEreaderSyncAvailable(),
     });
   }
 );
@@ -138,6 +144,39 @@ readingAppsRoutes.post<{ id: string; app: string }, NewAppPassword>(
       return res.status(200).json(await newReadingAppPassword(user, app));
     } catch (e) {
       return handleError(e, next, app);
+    }
+  }
+);
+
+/**
+ * Connects the person's e-reader to Audiobookshelf through NoBookEnds Sync
+ * and answers with what to type into it, shown once
+ */
+readingAppsRoutes.post<{ id: string }, EreaderLogin>(
+  '/audiobookshelf/ereader',
+  async (req, res, next) => {
+    const user = await findUser(req);
+
+    if (!user) {
+      return next({ status: 404, message: 'User not found.' });
+    }
+    if (!canModifyUser(user, req.user)) {
+      return next({ status: 403, message: CANNOT_MODIFY });
+    }
+    if (isTooManyAttempts(`ereader:${user.id}`)) {
+      return next({
+        status: 429,
+        message: 'Too many tries. Wait a few minutes and try again.',
+      });
+    }
+
+    try {
+      return res
+        .status(200)
+        .set('Cache-Control', 'no-store')
+        .json(await connectEreader(user));
+    } catch (e) {
+      return handleError(e, next, 'audiobookshelf');
     }
   }
 );

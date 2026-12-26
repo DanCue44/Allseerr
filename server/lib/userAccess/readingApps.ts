@@ -441,6 +441,90 @@ export const savedKey = async (
 };
 
 /**
+ * The key saved for the person while it still signs in, or a new one made
+ * and saved in its place. Null when the app cannot make keys.
+ */
+const findOrMakeKey = async (
+  account: UserAppAccount,
+  client: NonNullable<ReturnType<typeof getAppClient>>,
+  remote: NonNullable<ReturnType<typeof remoteOf>>,
+  password?: string,
+  // A password to try again with, for an app that needs one to make a key
+  newPassword?: () => Promise<string>
+): Promise<string | null> => {
+  if (!client.createUserKey) {
+    return null;
+  }
+
+  const saved = await savedKey(account);
+
+  if (
+    saved &&
+    client.isUserKeyValid &&
+    (await client.isUserKeyValid(remote, saved.key))
+  ) {
+    return saved.key;
+  }
+
+  // A key that stopped working is removed, where the app allows it
+  if (saved?.id && client.deleteUserKey) {
+    await client.deleteUserKey(saved.id).catch(() => undefined);
+  }
+
+  let key = await client.createUserKey(remote, NOBOOKENDS_KEY_NAME, password);
+
+  if (!key && newPassword) {
+    key = await client.createUserKey(
+      remote,
+      NOBOOKENDS_KEY_NAME,
+      await newPassword()
+    );
+  }
+
+  if (key) {
+    account.nobookendsToken = sealSecret(key.key);
+    account.nobookendsTokenId = key.id;
+  } else {
+    clearNoBookEndsToken(account);
+  }
+  await getRepository(UserAppAccount).save(account);
+
+  return key?.key ?? null;
+};
+
+/**
+ * An Audiobookshelf API key of the person, for a service that acts as them.
+ * Never makes an account or changes a password.
+ */
+export const audiobookshelfKeyOf = async (user: User): Promise<string> => {
+  const name = USER_ACCESS_APP_NAMES.audiobookshelf;
+  const account = await findAccount(user, 'audiobookshelf');
+
+  if (!account?.enabled) {
+    throw new ReadingAppError(403, `You do not have access to ${name}.`);
+  }
+
+  const remote = remoteOf(account);
+  const client = getAppClient('audiobookshelf');
+
+  if (
+    !remote ||
+    !client ||
+    readingAppStateOf(account) !== ReadingAppState.READY
+  ) {
+    throw new ReadingAppError(409, `Set up your ${name} account first.`);
+  }
+
+  const key = await findOrMakeKey(account, client, remote);
+
+  if (!key) {
+    throw new ReadingAppError(409, `This needs ${name} 2.26 or newer.`);
+  }
+
+  return key;
+};
+
+/**
  * Signs NoBookEnds in to an app as the person, without a password where the
  * app allows it: sets the account up when they have access, then hands back
  * an Audiobookshelf API key or a Kavita auth key made for them. Apps that
@@ -478,47 +562,25 @@ export const connectNoBookEnds = async (
   let password = createdPassword?.password;
 
   try {
-    if (client.createUserKey) {
-      const saved = await savedKey(account);
-
-      if (
-        saved &&
-        client.isUserKeyValid &&
-        (await client.isUserKeyValid(remote, saved.key))
-      ) {
-        return withKey(connection, app, saved.key, password);
-      }
-
-      // A key that stopped working is removed, where the app allows it
-      if (saved?.id && client.deleteUserKey) {
-        await client.deleteUserKey(saved.id).catch(() => undefined);
-      }
-
-      let key = await client.createUserKey(
-        remote,
-        NOBOOKENDS_KEY_NAME,
-        password
-      );
-
+    const key = await findOrMakeKey(
+      account,
+      client,
+      remote,
+      password,
       // Kavita only makes a key for someone signed in as them, which needs
       // their password. One Allseerr made itself is changed first; a
       // person's own account keeps theirs.
-      if (!key && app === 'kavita' && !password) {
-        password = (await resetForNoBookEnds(user, account, connection))
-          .password;
-        key = await client.createUserKey(remote, NOBOOKENDS_KEY_NAME, password);
-      }
+      app === 'kavita' && !password
+        ? async () => {
+            password = (await resetForNoBookEnds(user, account, connection))
+              .password;
+            return password;
+          }
+        : undefined
+    );
 
-      if (key) {
-        account.nobookendsToken = sealSecret(key.key);
-        account.nobookendsTokenId = key.id;
-        await getRepository(UserAppAccount).save(account);
-
-        return withKey(connection, app, key.key, password);
-      }
-
-      clearNoBookEndsToken(account);
-      await getRepository(UserAppAccount).save(account);
+    if (key) {
+      return withKey(connection, app, key, password);
     }
 
     // No key to sign in with, so a password shown once does it

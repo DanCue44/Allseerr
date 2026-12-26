@@ -15,6 +15,9 @@ import https from 'node:https';
  * it with Audiobookshelf itself. Allseerr's cookies and keys are never
  * passed on, and the admin API is not served, so the admin token stays
  * between Allseerr and the Sync server.
+ *
+ * E-readers sync under /api/v1/nbe-sync/kosync, with the sign in the Sync
+ * server made for them in the x-auth-user and x-auth-key headers.
  */
 
 // The Sync server refuses bodies over 8 MB
@@ -23,6 +26,8 @@ export const MAX_PROXY_BODY_BYTES = 9 * 1024 * 1024;
 export const PROXY_TIMEOUT_MS = 60 * 1000;
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'DELETE']);
+const EREADER_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT']);
+const EREADER_PATH = '/kosync/';
 
 const FORWARDED_REQUEST_HEADERS = [
   'authorization',
@@ -35,6 +40,9 @@ const FORWARDED_REQUEST_HEADERS = [
   'if-modified-since',
   'user-agent',
 ];
+
+// Only passed on for e-readers
+const EREADER_REQUEST_HEADERS = ['x-auth-user', 'x-auth-key'];
 
 const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
@@ -50,15 +58,18 @@ const FORWARDED_RESPONSE_HEADERS = [
 
 /**
  * The Sync server path to forward to, or null for one Allseerr does not
- * serve: only /api/v1/..., never the admin API, and nothing that could
- * climb out of it (dot segments, encoded slashes or dots, backslashes).
+ * serve: only /api/v1/... and the e-reader paths under /kosync/, never the
+ * admin API, and nothing that could climb out of it (dot segments, encoded slashes or dots, backslashes).
  */
 export const getProxiedPath = (url: string): string | null => {
   const queryAt = url.indexOf('?');
   const path = queryAt === -1 ? url : url.slice(0, queryAt);
   const query = queryAt === -1 ? '' : url.slice(queryAt);
 
-  if (!path.startsWith('/api/v1/') || /%2[ef]|%5c|\\/i.test(path)) {
+  if (
+    !(path.startsWith('/api/v1/') || path.startsWith(EREADER_PATH)) ||
+    /%2[ef]|%5c|\\/i.test(path)
+  ) {
     return null;
   }
 
@@ -101,8 +112,11 @@ export const nobookendsSyncProxy = (
     return sendError(res, 404, 'Not found.');
   }
 
-  if (!ALLOWED_METHODS.has(req.method)) {
-    res.setHeader('Allow', [...ALLOWED_METHODS].join(', '));
+  const isEreader = path.startsWith(EREADER_PATH);
+  const allowedMethods = isEreader ? EREADER_METHODS : ALLOWED_METHODS;
+
+  if (!allowedMethods.has(req.method)) {
+    res.setHeader('Allow', [...allowedMethods].join(', '));
     return sendError(res, 405, 'Method not allowed.');
   }
 
@@ -127,7 +141,9 @@ export const nobookendsSyncProxy = (
 
   const headers: http.OutgoingHttpHeaders = {};
 
-  for (const name of FORWARDED_REQUEST_HEADERS) {
+  for (const name of isEreader
+    ? [...FORWARDED_REQUEST_HEADERS, ...EREADER_REQUEST_HEADERS]
+    : FORWARDED_REQUEST_HEADERS) {
     const value = req.headers[name];
 
     if (value !== undefined) {

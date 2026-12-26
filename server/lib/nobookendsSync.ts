@@ -46,6 +46,17 @@ export const getNoBookEndsSyncTarget = (
   return { url, adminToken };
 };
 
+/**
+ * Where this server reaches the Sync server's reader API, which needs no
+ * token of Allseerr's, or null while the integration is off or has no address
+ */
+export const getNoBookEndsSyncServiceUrl = (
+  settings: NoBookEndsSyncSettings = getSettings().nobookendsSync
+): string | null =>
+  settings.enabled
+    ? (trimUrl(settings.internalUrl) ?? trimUrl(settings.url) ?? null)
+    : null;
+
 // Where Allseerr serves the Sync server's reader API when it proxies it
 export const NOBOOKENDS_SYNC_PROXY_PATH = '/api/v1/nbe-sync';
 
@@ -55,13 +66,8 @@ export const NOBOOKENDS_SYNC_PROXY_PATH = '/api/v1/nbe-sync';
  */
 export const getNoBookEndsSyncProxyTarget = (
   settings: NoBookEndsSyncSettings = getSettings().nobookendsSync
-): string | null => {
-  if (!settings.enabled || !settings.proxy) {
-    return null;
-  }
-
-  return trimUrl(settings.internalUrl) ?? trimUrl(settings.url) ?? null;
-};
+): string | null =>
+  settings.proxy ? getNoBookEndsSyncServiceUrl(settings) : null;
 
 /**
  * The proxied address under Allseerr's application URL, or undefined while

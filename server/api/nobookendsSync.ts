@@ -51,6 +51,15 @@ export interface NoBookEndsSyncJob {
   waitingForWindow?: boolean;
 }
 
+/**
+ * What an e-reader signs in to the Sync server with. The password is made
+ * by the Sync server and only returned here.
+ */
+export interface NoBookEndsSyncEreaderLogin {
+  username: string;
+  password: string;
+}
+
 export interface NoBookEndsSyncBulkResult {
   audioItemId: string;
   ebookItemId: string;
@@ -124,6 +133,38 @@ class NoBookEndsSyncAPI {
       version: response.data.version,
       gpu: !!response.data.gpu,
     };
+  }
+
+  /**
+   * Whether e-readers can sync through this server. Sync servers from
+   * before 1.9.0 do not say, and it is off there until an admin turns it on.
+   */
+  public async hasEreaderSync(): Promise<boolean> {
+    const response = await this.axios.get<{ ereaderSync?: unknown }>(
+      '/api/v1/capabilities'
+    );
+
+    return response.data?.ereaderSync === true;
+  }
+
+  /**
+   * Makes the sign in for a person's e-reader, from an Audiobookshelf API
+   * key of theirs. Doing it again replaces the password.
+   */
+  public async connectEreader(
+    apiKey: string
+  ): Promise<NoBookEndsSyncEreaderLogin> {
+    const response = await this.axios.post<Partial<NoBookEndsSyncEreaderLogin>>(
+      '/api/v1/ereader/connect',
+      { apiKey }
+    );
+    const { username, password } = response.data ?? {};
+
+    if (!username || !password) {
+      throw new Error('Unexpected answer to /api/v1/ereader/connect');
+    }
+
+    return { username, password };
   }
 
   /**

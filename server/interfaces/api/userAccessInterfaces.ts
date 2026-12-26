@@ -215,6 +215,17 @@ export interface ReadingAppsResponse {
   apps: ReadingAppStatus[];
   // The app each kind of book is read or heard in
   readingApps: ReadingAppChoices;
+  // Whether an e-reader can be connected, once Audiobookshelf is ready
+  ereaderSync: boolean;
+}
+
+/**
+ * What a person types into their e-reader, shown once
+ */
+export interface EreaderLogin {
+  address: string;
+  username: string;
+  password: string;
 }
 
 export interface ReadingAppSetupResult {
