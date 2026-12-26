@@ -2,6 +2,16 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.32 - 2026-12-25
+
+### Added
+
+- Connect an e-reader. When NoBookEnds Sync has e-reader sync turned on, Reading apps in your profile settings has an E-reader row with a Connect button. It makes a sign in for KOReader or CrossPoint and shows the server, username and password to type in, with the steps for each. You do not need an Audiobookshelf password, so it also works for people who sign in with Plex. It needs NoBookEnds Sync 1.9.0, which is coming next.
+
+### Changed
+
+- The Reading apps page is easier to read. The cards use the full width, buttons are full width on phones, and long server addresses no longer break in the middle of a word.
+
 ## 3.5.2.31 - 2026-12-25
 
 ### Fixed
