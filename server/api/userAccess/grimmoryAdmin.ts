@@ -17,14 +17,17 @@ import type {
 import { UserAccessAppError, describeAppError, matchAccount } from './types';
 
 /**
- * The permissions Allseerr gives a reader: downloading and syncing their
- * e-reader. Everything else stays with Grimmory's defaults (off).
+ * The permissions Allseerr gives a reader: syncing their e-reader, and
+ * downloading unless it is off for them. Everything else stays with
+ * Grimmory's defaults (off).
  */
-export const GRIMMORY_READER_PERMISSIONS = {
-  permissionDownload: true,
+export const grimmoryReaderPermissions = (
+  access: Pick<AppAccess, 'canDownload'>
+) => ({
+  permissionDownload: access.canDownload ?? true,
   permissionSyncKoreader: true,
   permissionSyncKobo: true,
-};
+});
 
 /**
  * The libraries a person gets: every library for all (null), none without
@@ -157,7 +160,7 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
     const user = await this.getUser(account);
 
     if (isGrimmoryAdmin(user)) {
-      return { libraryIds: null };
+      return { libraryIds: null, canDownload: true };
     }
 
     const assigned = (user.assignedLibraries ?? []).map((library) =>
@@ -171,6 +174,7 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
         all.length > 0 && all.every((id) => assigned.includes(id))
           ? null
           : assigned,
+      canDownload: !!user.permissions?.canDownload,
     };
   }
 
@@ -228,7 +232,7 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
           account,
           await this.allLibraryIds()
         ),
-        ...GRIMMORY_READER_PERMISSIONS,
+        ...grimmoryReaderPermissions(account),
       },
     });
 
@@ -262,8 +266,14 @@ export class GrimmoryAdminAPI implements UserAccessAppClient {
       data: {
         name: user.name ?? user.username,
         email: user.email ?? undefined,
-        // Sent back as they are, the update replaces them
-        permissions: user.permissions ?? undefined,
+        // Sent back as they are but for downloading, the update replaces
+        // them
+        permissions: user.permissions
+          ? {
+              ...user.permissions,
+              canDownload: access.canDownload ?? user.permissions.canDownload,
+            }
+          : undefined,
         assignedLibraries: grimmoryLibraryIds(
           access,
           await this.allLibraryIds()

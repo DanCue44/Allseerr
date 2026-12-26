@@ -44,6 +44,7 @@ const messages = defineMessages(
     fromPlexDefault:
       'Given by the default access for Plex users. Changing it here keeps it for this person only.',
     libraries: 'Libraries',
+    canDownload: 'Can download files',
     lastError: 'Last sync: {error}',
     resetPassword: 'New password',
     createNow: 'Create account now',
@@ -70,7 +71,12 @@ interface PersonAccessModalProps {
 
 type AppDraft = Record<
   UserAccessApp,
-  { enabled: boolean; libraryIds: string[] | null }
+  {
+    enabled: boolean;
+    libraryIds: string[] | null;
+    // Only set once changed, so saving something else decides nothing here
+    canDownload?: boolean;
+  }
 >;
 
 const PersonAccessModal = ({
@@ -364,6 +370,18 @@ const PersonAccessModal = ({
                       ))}
                     </div>
                   </div>
+                )}
+                {draft[app].enabled && (
+                  <label className="mt-3 flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={draft[app].canDownload ?? access.canDownload}
+                      onChange={(e) =>
+                        setApp(app, { canDownload: e.target.checked })
+                      }
+                    />
+                    {intl.formatMessage(messages.canDownload)}
+                  </label>
                 )}
                 {!access.remoteUsername && info?.connected && (
                   <LinkAccountPicker

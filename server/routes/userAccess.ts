@@ -145,7 +145,10 @@ export const parsePersonChanges = (
         return 'Invalid apps.';
       }
 
-      const { enabled, libraryIds } = value as Record<string, unknown>;
+      const { enabled, libraryIds, canDownload } = value as Record<
+        string,
+        unknown
+      >;
 
       if (enabled !== undefined && typeof enabled !== 'boolean') {
         return 'Invalid apps.';
@@ -160,12 +163,16 @@ export const parsePersonChanges = (
       ) {
         return 'Invalid libraries.';
       }
+      if (canDownload !== undefined && typeof canDownload !== 'boolean') {
+        return 'Invalid download setting.';
+      }
 
       changes.apps[app] = {
         ...(enabled !== undefined ? { enabled } : {}),
         ...(libraryIds !== undefined
           ? { libraryIds: libraryIds as string[] | null }
           : {}),
+        ...(canDownload !== undefined ? { canDownload } : {}),
       };
     }
   }

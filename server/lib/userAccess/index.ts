@@ -35,6 +35,10 @@ import type { UserAccessAppConnection } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import type { AgeLimit } from '@server/lib/userAccess/ageLimits';
 import { isRestricted } from '@server/lib/userAccess/ageLimits';
+import {
+  clearDownloadAllowance,
+  mayDownload,
+} from '@server/lib/userAccess/downloads';
 import { sendAppAccountEmail } from '@server/lib/userAccess/email';
 import { applyPlexDefaults } from '@server/lib/userAccess/plexDefaults';
 import { savedKey } from '@server/lib/userAccess/readingApps';
@@ -53,7 +57,14 @@ export interface PersonAccessChanges {
   ageLimit?: AgeLimit | null;
   includeUnrated?: boolean;
   apps?: Partial<
-    Record<UserAccessApp, { enabled?: boolean; libraryIds?: string[] | null }>
+    Record<
+      UserAccessApp,
+      {
+        enabled?: boolean;
+        libraryIds?: string[] | null;
+        canDownload?: boolean;
+      }
+    >
   >;
 }
 
@@ -169,9 +180,10 @@ export const getAppPublicUrl = (app: UserAccessApp): string | undefined => {
   return connection.publicUrl || connection.url || undefined;
 };
 
-const emptyAppAccess = (): PersonAppAccess => ({
+const emptyAppAccess = (user: User): PersonAppAccess => ({
   enabled: false,
   libraryIds: null,
+  canDownload: mayDownload(user, null),
   status: UserAppAccountStatus.NONE,
   remoteUsername: null,
   lastError: null,
@@ -195,6 +207,7 @@ const toPersonAccess = (
           ? {
               enabled: account.enabled,
               libraryIds: account.libraryIds ?? null,
+              canDownload: mayDownload(user, account),
               status: account.status,
               remoteUsername: account.remoteUsername ?? null,
               lastError: account.lastError ?? null,
@@ -204,7 +217,7 @@ const toPersonAccess = (
                 ? null
                 : (account.accessRequestedAt ?? null),
             }
-          : emptyAppAccess(),
+          : emptyAppAccess(user),
       ];
     })
   ) as Record<UserAccessApp, PersonAppAccess>;
@@ -284,7 +297,6 @@ const accessFor = (
 ): AppAccess => ({
   enabled: account.enabled,
   libraryIds: account.libraryIds ?? null,
-  canDownload: account.canDownload ?? null,
   ageLimit: limit.ageLimit,
   includeUnrated: limit.includeUnrated,
 });
@@ -367,6 +379,17 @@ export const syncAppAccount = async (
         }));
     }
 
+    // An account made or found just now has nothing decided for it yet, so
+    // it follows the setting for new accounts
+    const known = !!remote && remote.id === account.remoteUserId;
+    if (!known && account.remoteUserId) {
+      clearDownloadAllowance(account);
+    }
+    // An account kept as it is may have been set up in the app itself
+    access.canDownload = known
+      ? (account.canDownload ?? null)
+      : mayDownload(user, { canDownload: account.canDownload });
+
     let created: {
       username: string;
       password: string;
@@ -424,6 +447,10 @@ export const syncAppAccount = async (
     } else if (account.remoteUserId !== remote.id) {
       // An account the person already had keeps the password they chose
       account.madeByAllseerr = false;
+    }
+    // Kept, so turning the setting on later does not open this account
+    if (!known && access.canDownload === false) {
+      account.canDownload = false;
     }
     account.remoteUserId = remote.id;
     account.remoteUsername = remote.username;
@@ -526,6 +553,9 @@ export const updatePerson = async (
     account.grantedBy = UserAppAccountGrant.ADMIN;
     if (change.libraryIds !== undefined) {
       account.libraryIds = change.libraryIds?.length ? change.libraryIds : null;
+    }
+    if (change.canDownload !== undefined) {
+      account.canDownload = change.canDownload;
     }
 
     await accountRepository.save(account);
@@ -671,6 +701,7 @@ export const removeAppAccount = async (
     account.accessRequestedAt = null;
     account.madeByAllseerr = false;
     clearNoBookEndsToken(account);
+    clearDownloadAllowance(account);
     account.status = UserAppAccountStatus.NONE;
     account.lastError = null;
     account.syncedAt = new Date();
@@ -1016,6 +1047,7 @@ export const unlinkAppAccount = async (
     account.madeByAllseerr = false;
     account.accessRequestedAt = null;
     clearNoBookEndsToken(account);
+    clearDownloadAllowance(account);
     account.status = UserAppAccountStatus.NONE;
     account.lastError = null;
     account.syncedAt = new Date();

@@ -65,8 +65,8 @@ const hasAccess = (input: OidcClaimsInput): boolean =>
   input.isAdmin || !!input.access?.enabled;
 
 /**
- * Kavita's roles: sign in, download and change password, a library-<name>
- * role per library and the age restriction. Kavita reads them when its
+ * Kavita's roles: sign in, change password, download unless it is off for
+ * the person, a library-<name> role per library and the age restriction. Kavita reads them when its
  * OpenID Connect setting "Sync user settings" is on.
  */
 export const kavitaRoleClaims = (input: OidcClaimsInput): string[] => {
@@ -89,7 +89,7 @@ export const kavitaRoleClaims = (input: OidcClaimsInput): string[] => {
 
   return [
     'Login',
-    'Download',
+    ...((input.access?.canDownload ?? true) ? ['Download'] : []),
     'Change Password',
     ...libraries,
     ...toKavitaAgeRoles(input.ageLimit, input.includeUnrated),

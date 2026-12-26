@@ -39,8 +39,8 @@ interface AbsUser {
 }
 
 /**
- * The permissions Allseerr gives a listener: playing and downloading, no
- * changes to the library
+ * The permissions Allseerr gives a listener: playing, downloading unless it
+ * is off for them, and no changes to the library
  */
 export const absPermissions = (access: AppAccess) => ({
   download: access.canDownload ?? true,

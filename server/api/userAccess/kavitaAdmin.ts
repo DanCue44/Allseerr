@@ -37,13 +37,19 @@ export const KAVITA_DOWNLOAD_ROLE = 'Download';
 export const KAVITA_CHANGE_PASSWORD_ROLE = 'Change Password';
 
 /**
- * The roles Allseerr gives a reader: sign in, download and change their
- * own password. Without access there is no sign in role, which keeps the
- * account and its reading progress but locks it.
+ * The roles Allseerr gives a reader: sign in, change their own password and
+ * download unless it is off for them. Without access there is no sign in
+ * role, which keeps the account and its reading progress but locks it.
  */
-export const kavitaRoles = (enabled: boolean): string[] =>
-  enabled
-    ? [KAVITA_LOGIN_ROLE, KAVITA_DOWNLOAD_ROLE, KAVITA_CHANGE_PASSWORD_ROLE]
+export const kavitaRoles = (
+  access: Pick<AppAccess, 'enabled' | 'canDownload'>
+): string[] =>
+  access.enabled
+    ? [
+        KAVITA_LOGIN_ROLE,
+        ...((access.canDownload ?? true) ? [KAVITA_DOWNLOAD_ROLE] : []),
+        KAVITA_CHANGE_PASSWORD_ROLE,
+      ]
     : [];
 
 interface KavitaAuthKey {
@@ -246,6 +252,9 @@ export class KavitaAdminAPI implements UserAccessAppClient {
         (ids.length > 0 && all.every((id) => ids.includes(id)))
           ? null
           : ids,
+      canDownload:
+        !!member.roles?.includes('Admin') ||
+        !!member.roles?.includes(KAVITA_DOWNLOAD_ROLE),
     };
   }
 
@@ -372,7 +381,7 @@ export class KavitaAdminAPI implements UserAccessAppClient {
         '/api/Account/invite',
         {
           email,
-          roles: kavitaRoles(account.enabled),
+          roles: kavitaRoles(account),
           libraries: [],
           ageRestriction: toKavitaAgeRestriction(
             account.ageLimit,
@@ -446,7 +455,7 @@ export class KavitaAdminAPI implements UserAccessAppClient {
           userId: member.id,
           username: member.username,
           email: member.email,
-          roles: kavitaRoles(access.enabled),
+          roles: kavitaRoles(access),
           libraries,
           ageRestriction: toKavitaAgeRestriction(
             access.ageLimit,

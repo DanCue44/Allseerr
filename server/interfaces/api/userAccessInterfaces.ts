@@ -39,6 +39,8 @@ export interface UserAccessSettingsResponse {
   emailPasswords: boolean;
   // Keeps linked app usernames the same as Plex usernames
   matchPlexUsernames: boolean;
+  // Whether accounts made from now on may download files
+  allowDownloads: boolean;
 }
 
 export interface PlexDefaultAppSettings {
@@ -72,6 +74,8 @@ export interface UserAccessAppInfo {
 export interface PersonAppAccess {
   enabled: boolean;
   libraryIds: string[] | null;
+  // Whether they may download files, or could with a new account
+  canDownload: boolean;
   status: UserAppAccountStatus;
   remoteUsername: string | null;
   lastError: string | null;

@@ -197,6 +197,9 @@ export interface UserAccessSettings {
   // Keeps every linked app username the same as the person's Plex
   // username, on when missing
   matchPlexUsernames?: boolean;
+  // Whether people may download files in the apps with an account made from
+  // now on, on when missing. A choice made for one person wins over it.
+  allowDownloads?: boolean;
   // App accounts an admin marked as a service, not a person, and accounts
   // Allseerr would take for one that an admin marked as a person, by app
   serviceAccounts?: Partial<Record<UserAccessApp, string[]>>;

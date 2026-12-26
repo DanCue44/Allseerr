@@ -234,6 +234,7 @@ describe('Grimmory user access', () => {
     assert.strictEqual(created?.defaultPassword, false);
     assert.deepStrictEqual(await client().getAccountAccess(account), {
       libraryIds: ['1'],
+      canDownload: true,
     });
 
     // Every library is all of them
@@ -245,7 +246,24 @@ describe('Grimmory user access', () => {
     });
     assert.deepStrictEqual(await client().getAccountAccess(account), {
       libraryIds: null,
+      canDownload: true,
     });
+
+    // Downloads are only changed when asked, everything else stays
+    const unlimited = {
+      enabled: true,
+      libraryIds: null,
+      ageLimit: null,
+      includeUnrated: false,
+    };
+    const permissions = { ...created?.permissions };
+    await client().updateAccount(account, { ...unlimited, canDownload: false });
+    assert.deepStrictEqual(created?.permissions, {
+      ...permissions,
+      canDownload: false,
+    });
+    await client().updateAccount(account, unlimited);
+    assert.strictEqual(created?.permissions.canDownload, false);
 
     // Without access the account keeps nothing to open
     await client().updateAccount(account, {

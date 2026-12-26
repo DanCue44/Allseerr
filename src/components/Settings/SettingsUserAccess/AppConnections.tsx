@@ -68,6 +68,9 @@ const messages = defineMessages(
     matchPlexUsernames: 'Keep app usernames the same as Plex',
     matchPlexUsernamesHelp:
       "Linked Audiobookshelf and Kavita accounts are renamed to the person's Plex username, now and whenever it changes, and the person is told. Passwords, progress and bookmarks stay the same. Komga signs people in by email and keeps its names.",
+    allowDownloads: 'Let new accounts download files',
+    allowDownloadsHelp:
+      'When this is off, new accounts can read and listen in the apps but not download files. Accounts people already have stay as they are. You can allow or stop one person under People. Saving audiobooks for offline listening in NoBookEnds needs downloads.',
   }
 );
 
@@ -134,7 +137,10 @@ const AppConnections = ({ settings, onChange }: AppConnectionsProps) => {
   });
 
   const saveToggle = async (
-    change: { emailPasswords: boolean } | { matchPlexUsernames: boolean }
+    change:
+      | { emailPasswords: boolean }
+      | { matchPlexUsernames: boolean }
+      | { allowDownloads: boolean }
   ) => {
     try {
       await axios.post('/api/v1/settings/user-access', change);
@@ -224,6 +230,22 @@ const AppConnections = ({ settings, onChange }: AppConnectionsProps) => {
             onChange={(e) =>
               saveToggle({ matchPlexUsernames: e.target.checked })
             }
+          />
+        </div>
+      </div>
+      <div className="form-row">
+        <label htmlFor="allowDownloads" className="checkbox-label">
+          {intl.formatMessage(messages.allowDownloads)}
+          <span className="label-tip">
+            {intl.formatMessage(messages.allowDownloadsHelp)}
+          </span>
+        </label>
+        <div className="form-input-area">
+          <input
+            type="checkbox"
+            id="allowDownloads"
+            checked={settings.allowDownloads}
+            onChange={(e) => saveToggle({ allowDownloads: e.target.checked })}
           />
         </div>
       </div>

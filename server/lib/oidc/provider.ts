@@ -19,6 +19,7 @@ import {
   getAgeLimit,
   getAppClient,
 } from '@server/lib/userAccess';
+import { mayDownload } from '@server/lib/userAccess/downloads';
 import logger from '@server/logger';
 import type { NextFunction, Request, Response } from 'express';
 import type {
@@ -278,7 +279,7 @@ const findAccount = async (
           ? {
               enabled: account.enabled,
               libraryIds: account.libraryIds ?? null,
-              canDownload: account.canDownload ?? null,
+              canDownload: mayDownload(user, account),
             }
           : null,
         libraryNames: await libraryNamesFor(app),

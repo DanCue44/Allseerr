@@ -1069,6 +1069,9 @@ components:
         matchPlexUsernames:
           type: boolean
           description: Keeps linked Audiobookshelf and Kavita usernames the same as each person's Plex username, renaming them when linked and in the scheduled sync and telling the person. On unless turned off. Komga signs people in by email and keeps its names.
+        allowDownloads:
+          type: boolean
+          description: Whether accounts made from now on may download files in the reading apps. On unless turned off. Accounts people already have keep what they can do, and a choice made for one person wins over it.
     PlexDefaultApp:
       type: object
       properties:
@@ -1154,6 +1157,9 @@ components:
           description: Libraries the person may open, null for all of them
           items:
             type: string
+        canDownload:
+          type: boolean
+          description: Whether the person may download files in the app, or could with a new account
         status:
           type: string
           enum: [none, active, disabled, error]
@@ -6660,6 +6666,9 @@ paths:
                         nullable: true
                         items:
                           type: string
+                      canDownload:
+                        type: boolean
+                        description: Whether they may download files in the app, for this person whatever the setting for new accounts says
       responses:
         '200':
           description: Saved

@@ -386,6 +386,102 @@ describe('user access people', () => {
     assert.deepEqual(komgaUser.roles, []);
   });
 
+  it('makes new accounts without downloads when that is off, and leaves the others', async () => {
+    const agent = await loginAs('admin@seerr.dev');
+    const userId = await demoId();
+    const absAccount = () => abs.users.find((u) => u.id !== 'root');
+    const mayDownloadNow = () =>
+      (absAccount()?.permissions as { download?: boolean }).download;
+    const setting = (allowDownloads: boolean) =>
+      agent.post('/settings/user-access').send({ allowDownloads }).expect(200);
+    const save = (apps: object) =>
+      agent.post(`/user-access/people/${userId}`).send({ apps }).expect(200);
+    const create = (app: string) =>
+      agent
+        .post(`/user-access/people/${userId}/apps/${app}/create`)
+        .expect(200);
+
+    // On unless turned off
+    const before = await agent.get('/settings/user-access').expect(200);
+    assert.equal(before.body.allowDownloads, true);
+    await save({ audiobookshelf: { enabled: true } });
+    await create('audiobookshelf');
+    assert.equal(mayDownloadNow(), true);
+
+    // The account made before keeps its downloads through a sync
+    const off = await setting(false);
+    assert.equal(off.body.allowDownloads, false);
+    await syncEveryone();
+    assert.equal(mayDownloadNow(), true);
+
+    // New ones get none, in every app
+    await save({ kavita: { enabled: true }, komga: { enabled: true } });
+    const made = await create('kavita');
+    await create('komga');
+    assert.equal(made.body.person.apps.kavita.canDownload, false);
+    assert.equal(made.body.person.apps.audiobookshelf.canDownload, true);
+    assert.equal(kavita.members[1].roles.includes('Login'), true);
+    assert.equal(kavita.members[1].roles.includes('Download'), false);
+    assert.deepEqual(komga.users[1].roles, ['PAGE_STREAMING']);
+
+    // Turning it on again opens no account that was made without
+    await setting(true);
+    await syncEveryone();
+    assert.deepEqual(komga.users[1].roles, ['PAGE_STREAMING']);
+
+    // An admin's choice for one person wins, both ways
+    await setting(false);
+    const allowed = await save({
+      komga: { canDownload: true },
+      audiobookshelf: { canDownload: false },
+    });
+    assert.equal(allowed.body.person.apps.komga.canDownload, true);
+    assert.deepEqual(komga.users[1].roles, ['PAGE_STREAMING', 'FILE_DOWNLOAD']);
+    assert.equal(mayDownloadNow(), false);
+
+    // Being allowed ends with the account
+    await agent.delete(`/user-access/people/${userId}/apps/komga`).expect(200);
+    await save({ komga: { enabled: true } });
+    await create('komga');
+    assert.deepEqual(komga.users[1].roles, ['PAGE_STREAMING']);
+
+    await agent
+      .post(`/user-access/people/${userId}`)
+      .send({ apps: { komga: { canDownload: 'yes' } } })
+      .expect(400);
+  });
+
+  it('gives an account found by its name no downloads when they are off', async () => {
+    const agent = await loginAs('admin@seerr.dev');
+    const userId = await demoId();
+    const user = await getRepository(User).findOneOrFail({
+      where: { id: userId },
+    });
+    // Such as one Audiobookshelf made when the person signed in to it
+    const signedIn = {
+      id: 'abs-signed-in',
+      username: appUsernameFor(user),
+      email: null,
+      type: 'user',
+      isActive: true,
+      permissions: { download: true, accessAllLibraries: true },
+    };
+    abs.users.push({ ...signedIn });
+    await agent
+      .post('/settings/user-access')
+      .send({ allowDownloads: false })
+      .expect(200);
+    await agent
+      .post(`/user-access/people/${userId}`)
+      .send({ apps: { audiobookshelf: { enabled: true } } })
+      .expect(200);
+    const found = abs.users.find((u) => u.id === 'abs-signed-in');
+    assert.equal(
+      (found?.permissions as { download?: boolean }).download,
+      false
+    );
+  });
+
   it('links an account that already exists instead of making one', async () => {
     const agent = await loginAs('admin@seerr.dev');
     const userId = await demoId();

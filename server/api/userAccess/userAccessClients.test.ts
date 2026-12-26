@@ -162,6 +162,10 @@ describe('KavitaAdminAPI', () => {
       [1, 2]
     );
 
+    await client.updateAccount(account, { ...access, canDownload: false });
+    assert.ok(member.roles.includes('Login'));
+    assert.equal(member.roles.includes('Download'), false);
+
     // Without access the account stays but cannot sign in
     await client.updateAccount(account, { ...access, enabled: false });
     assert.equal(member.roles.includes('Login'), false);
@@ -224,6 +228,9 @@ describe('KomgaAdminAPI', () => {
     assert.equal(user.sharedAllLibraries, false);
     assert.deepEqual(user.sharedLibrariesIds, ['km']);
     assert.deepEqual(user.ageRestriction, { age: 13, restriction: 'EXCLUDE' });
+
+    await client.updateAccount(account, { ...access, canDownload: false });
+    assert.deepEqual(user.roles, ['PAGE_STREAMING']);
 
     await client.updateAccount(account, { ...access, enabled: false });
     assert.deepEqual(user.roles, []);
@@ -374,11 +381,11 @@ describe('listing accounts for linking', () => {
     // Every library is all of them
     assert.deepEqual(
       await kavitaClient.getAccountAccess({ id: '1', username: 'admin' }),
-      { libraryIds: null }
+      { libraryIds: null, canDownload: true }
     );
     assert.deepEqual(
       await kavitaClient.getAccountAccess({ id: '5', username: 'reader' }),
-      { libraryIds: ['2'] }
+      { libraryIds: ['2'], canDownload: true }
     );
 
     const komgaClient = new KomgaAdminAPI({
@@ -394,7 +401,7 @@ describe('listing accounts for linking', () => {
     });
     assert.deepEqual(
       await komgaClient.getAccountAccess({ id: 'komga-kid', username: '' }),
-      { libraryIds: ['km'] }
+      { libraryIds: ['km'], canDownload: false }
     );
     komga.users.pop();
   });

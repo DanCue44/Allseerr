@@ -70,6 +70,20 @@ describe('sign in claims', () => {
     assert.equal(claims.role, undefined);
   });
 
+  it('leaves downloading out for someone who may not', () => {
+    const access = { enabled: true, libraryIds: null, canDownload: false };
+
+    assert.equal(
+      kavitaRoleClaims({ ...person, access }).includes('Download'),
+      false
+    );
+    const claims = buildOidcClaims('audiobookshelf', { ...person, access });
+    assert.equal(
+      (claims.abs_permissions as { canDownload: boolean }).canDownload,
+      false
+    );
+  });
+
   it('gives no Audiobookshelf group without access, so it refuses the sign in', () => {
     const claims = buildOidcClaims('audiobookshelf', {
       ...person,

@@ -87,6 +87,7 @@ export const maskUserAccessSettings = (
   grimmory: maskConnection(settings.grimmory),
   emailPasswords: settings.emailPasswords,
   matchPlexUsernames: settings.matchPlexUsernames !== false,
+  allowDownloads: settings.allowDownloads !== false,
 });
 
 /**
@@ -138,6 +139,7 @@ userAccessSettingsRoutes.post<
     Record<UserAccessApp, Partial<UserAccessAppConnection>> & {
       emailPasswords: boolean;
       matchPlexUsernames: boolean;
+      allowDownloads: boolean;
     }
   >
 >('/', async (req, res, next) => {
@@ -174,6 +176,10 @@ userAccessSettingsRoutes.post<
       typeof req.body.matchPlexUsernames === 'boolean'
         ? req.body.matchPlexUsernames
         : current.matchPlexUsernames,
+    allowDownloads:
+      typeof req.body.allowDownloads === 'boolean'
+        ? req.body.allowDownloads
+        : current.allowDownloads,
   };
 
   await settings.save();

@@ -66,8 +66,9 @@ export class UserAppAccount {
   @Column({ type: 'boolean', default: false })
   public madeByAllseerr: boolean;
 
-  // Audiobookshelf only: whether the person may download, null for the
-  // default (yes). Kept from the account when an existing one is linked.
+  // Whether the person may download files in the app: a choice an admin made,
+  // the setting for new accounts when theirs was made without downloads, or
+  // what the account could do when an existing one was linked. Null for yes.
   @Column({ type: 'boolean', nullable: true })
   public canDownload?: boolean | null;
 

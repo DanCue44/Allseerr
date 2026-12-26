@@ -29,7 +29,7 @@ export interface AppAccountSummary extends RemoteAccount {
 export interface AppAccess {
   enabled: boolean;
   libraryIds: string[] | null;
-  // Audiobookshelf only, null or missing for the default (yes)
+  // Whether the person may download files, null or missing for yes
   canDownload?: boolean | null;
   ageLimit: AgeLimit | null;
   includeUnrated: boolean;
@@ -39,7 +39,7 @@ export interface AppAccess {
 
 /**
  * What an account may see in the app now: every library (null) or these,
- * and in Audiobookshelf whether it may download
+ * and whether it may download files
  */
 export interface CurrentAppAccess {
   libraryIds: string[] | null;

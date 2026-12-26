@@ -27,12 +27,19 @@ interface KomgaUser {
 }
 
 /**
- * The roles Allseerr gives a reader: reading pages and downloading. Without
- * access there are no roles and no libraries, which keeps the account and
- * its reading progress but shows nothing.
+ * The roles Allseerr gives a reader: reading pages, and downloading unless
+ * it is off for them. Without access there are no roles and no libraries,
+ * which keeps the account and its reading progress but shows nothing.
  */
-export const komgaRoles = (enabled: boolean): string[] =>
-  enabled ? ['PAGE_STREAMING', 'FILE_DOWNLOAD'] : [];
+export const komgaRoles = (
+  access: Pick<AppAccess, 'enabled' | 'canDownload'>
+): string[] =>
+  access.enabled
+    ? [
+        'PAGE_STREAMING',
+        ...((access.canDownload ?? true) ? ['FILE_DOWNLOAD'] : []),
+      ]
+    : [];
 
 export const komgaSharedLibraries = (access: AppAccess) =>
   access.enabled
@@ -156,6 +163,9 @@ export class KomgaAdminAPI implements UserAccessAppClient {
         user.roles?.includes('ADMIN') || user.sharedAllLibraries !== false
           ? null
           : (user.sharedLibrariesIds ?? []),
+      canDownload:
+        !!user.roles?.includes('ADMIN') ||
+        !!user.roles?.includes('FILE_DOWNLOAD'),
     };
   }
 
@@ -165,7 +175,7 @@ export class KomgaAdminAPI implements UserAccessAppClient {
       this.axios.post<KomgaUser>('/api/v2/users', {
         email,
         password: account.password,
-        roles: komgaRoles(account.enabled),
+        roles: komgaRoles(account),
         sharedLibraries: komgaSharedLibraries(account),
         ageRestriction: toKomgaAgeRestriction(
           account.ageLimit,
@@ -198,7 +208,7 @@ export class KomgaAdminAPI implements UserAccessAppClient {
 
     await this.call(() =>
       this.axios.patch(`/api/v2/users/${encodeURIComponent(account.id)}`, {
-        roles: komgaRoles(access.enabled),
+        roles: komgaRoles(access),
         sharedLibraries: komgaSharedLibraries(access),
         ageRestriction: toKomgaAgeRestriction(
           access.ageLimit,
