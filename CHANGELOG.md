@@ -2,6 +2,17 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.35 - 2026-12-27
+
+### Added
+
+- See how your apps are doing. Settings has a new Stack page that lists every connected app, and the Prowlarr and download apps they use: whether it answers, its version, how long it has been down, and what is wrong in plain words, such as a wrong key, a missing folder or a disk that is almost full. It checks every 10 minutes, or when you press Check again.
+- Requests that failed because their app was down are sent again when it is back, up to three times.
+
+### Changed
+
+- "Connect your stack" is now under Settings, Stack. Old links still work.
+
 ## 3.5.2.34 - 2026-12-27
 
 ### Added
