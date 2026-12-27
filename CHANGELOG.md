@@ -2,6 +2,13 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.34 - 2026-12-26
+
+### Added
+
+- Sign in to an app with a code. The app shows a short code; open `/link` on your Allseerr address on any device, enter it and allow the app. Codes work once, for 15 minutes. NoBookEnds is the first app and gets this in its next version.
+- Get books on your e-reader. When your NoBookEnds Sync server allows it, connecting an e-reader also shows a library address, so KOReader or CrossPoint can download books straight from your Audiobookshelf library. The Sync server sets how many new books a week. It needs NoBookEnds Sync 1.10.0, which is not out yet.
+
 ## 3.5.2.33 - 2026-12-26
 
 ### Added
