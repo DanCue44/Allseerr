@@ -17,7 +17,9 @@ import https from 'node:https';
  * between Allseerr and the Sync server.
  *
  * E-readers sync under /api/v1/nbe-sync/kosync, with the sign in the Sync
- * server made for them in the x-auth-user and x-auth-key headers.
+ * server made for them in the x-auth-user and x-auth-key headers, and
+ * download books from the catalog at /api/v1/nbe-sync/opds with the same
+ * sign in.
  */
 
 // The Sync server refuses bodies over 8 MB
@@ -28,6 +30,9 @@ export const PROXY_TIMEOUT_MS = 60 * 1000;
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'DELETE']);
 const EREADER_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT']);
 const EREADER_PATH = '/kosync/';
+// The e-reader's book catalog is one address, with a query for each page
+const CATALOG_PATHS = new Set(['/opds', '/opds/']);
+const CATALOG_METHODS = new Set(['GET', 'HEAD']);
 
 const FORWARDED_REQUEST_HEADERS = [
   'authorization',
@@ -46,6 +51,7 @@ const EREADER_REQUEST_HEADERS = ['x-auth-user', 'x-auth-key'];
 
 const FORWARDED_RESPONSE_HEADERS = [
   'content-type',
+  'content-disposition',
   'content-encoding',
   'content-length',
   'etag',
@@ -58,8 +64,8 @@ const FORWARDED_RESPONSE_HEADERS = [
 
 /**
  * The Sync server path to forward to, or null for one Allseerr does not
- * serve: only /api/v1/... and the e-reader paths under /kosync/, never the
- * admin API, and nothing that could climb out of it (dot segments, encoded slashes or dots, backslashes).
+ * serve: only /api/v1/..., the e-reader paths under /kosync/ and /opds, never
+ * the admin API, and nothing that could climb out of it (dot segments, encoded slashes or dots, backslashes).
  */
 export const getProxiedPath = (url: string): string | null => {
   const queryAt = url.indexOf('?');
@@ -67,7 +73,11 @@ export const getProxiedPath = (url: string): string | null => {
   const query = queryAt === -1 ? '' : url.slice(queryAt);
 
   if (
-    !(path.startsWith('/api/v1/') || path.startsWith(EREADER_PATH)) ||
+    !(
+      path.startsWith('/api/v1/') ||
+      path.startsWith(EREADER_PATH) ||
+      CATALOG_PATHS.has(path)
+    ) ||
     /%2[ef]|%5c|\\/i.test(path)
   ) {
     return null;
@@ -113,7 +123,11 @@ export const nobookendsSyncProxy = (
   }
 
   const isEreader = path.startsWith(EREADER_PATH);
-  const allowedMethods = isEreader ? EREADER_METHODS : ALLOWED_METHODS;
+  const allowedMethods = isEreader
+    ? EREADER_METHODS
+    : CATALOG_PATHS.has(path.split('?')[0])
+      ? CATALOG_METHODS
+      : ALLOWED_METHODS;
 
   if (!allowedMethods.has(req.method)) {
     res.setHeader('Allow', [...allowedMethods].join(', '));

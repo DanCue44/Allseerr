@@ -12466,6 +12466,18 @@ paths:
                   password:
                     type: string
                     example: abcd2345efgh
+                  library:
+                    type: object
+                    description: Where the e-reader downloads books from, with the same sign in. Left out while the Sync server does not offer it.
+                    required: [address, booksPerWeek]
+                    properties:
+                      address:
+                        type: string
+                        example: https://sync.example.com/opds
+                      booksPerWeek:
+                        type: number
+                        description: How many new books a week
+                        example: 2
         '403':
           description: The user does not have access to Audiobookshelf
         '404':
