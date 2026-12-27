@@ -34,6 +34,18 @@ const messages = defineMessages('components.ReadingApps.EreaderDialog', {
   koReader4: 'Keep the document matching method on Binary.',
   sameFile:
     'Use the EPUB from Audiobookshelf on your e-reader. A converted copy will not match.',
+  getBooks: 'Get books on your e-reader',
+  getBooksDescription:
+    'Download from your library, {count, plural, one {# new book} other {# new books}} a week. Getting the same book again does not count. Use the username and password from above.',
+  library: 'Library',
+  crossPointBooks1:
+    'Open Settings, then Connectivity, then OPDS Servers, and choose Add Server.',
+  crossPointBooks2: 'Enter the library address, username and password.',
+  crossPointBooks3: 'Open OPDS Browser and pick a book.',
+  koReaderBooks1: 'Open the search menu, then OPDS catalog.',
+  koReaderBooks2:
+    'Tap the plus sign and enter the library address, username and password.',
+  koReaderBooks3: 'Open the catalog and pick a book.',
   error: 'Your e-reader could not be connected. Try again later.',
 });
 
@@ -50,6 +62,19 @@ const STEPS = {
     messages.koReader2,
     messages.koReader3,
     messages.koReader4,
+  ],
+};
+
+const BOOK_STEPS = {
+  CrossPoint: [
+    messages.crossPointBooks1,
+    messages.crossPointBooks2,
+    messages.crossPointBooks3,
+  ],
+  KOReader: [
+    messages.koReaderBooks1,
+    messages.koReaderBooks2,
+    messages.koReaderBooks3,
   ],
 };
 
@@ -165,6 +190,33 @@ const EreaderDialog = ({ show, url, onClose }: EreaderDialogProps) => {
               </li>
             ))}
           </ol>
+          {login.library && (
+            <div data-testid="ereader-library">
+              <p className="mt-6 font-semibold text-as-ink">
+                {intl.formatMessage(messages.getBooks)}
+              </p>
+              <p className="mb-3 mt-1">
+                {intl.formatMessage(messages.getBooksDescription, {
+                  count: login.library.booksPerWeek,
+                })}
+              </p>
+              <LoginValues
+                values={[
+                  {
+                    label: intl.formatMessage(messages.library),
+                    value: login.library.address,
+                  },
+                ]}
+              />
+              <ol className="mt-4 list-decimal space-y-2 pl-5 text-[15px] leading-6 text-as-ink-soft marker:text-as-ink-faint">
+                {BOOK_STEPS[firmware].map((step) => (
+                  <li key={step.id} className="pl-1">
+                    {intl.formatMessage(step)}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           <p className="mt-4">{intl.formatMessage(messages.sameFile)}</p>
         </Modal>
       ) : (

@@ -125,6 +125,11 @@ describe('getProxiedPath', () => {
       getProxiedPath('/kosync/syncs/progress/abc?position_kinds=locator'),
       '/kosync/syncs/progress/abc?position_kinds=locator'
     );
+    assert.strictEqual(getProxiedPath('/opds'), '/opds');
+    assert.strictEqual(
+      getProxiedPath('/opds/?list=new&page=2'),
+      '/opds/?list=new&page=2'
+    );
   });
 
   it('refuses the admin API and anything that could climb out', () => {
@@ -138,6 +143,8 @@ describe('getProxiedPath', () => {
       '/api/v1/me\\admin',
       '/docs',
       '/kosync',
+      '/opds/../api/v1/admin/status',
+      '/opdsx',
       '/kosync/../api/v1/admin/status',
       '/kosync/%2e%2e/api/v1/admin/status',
       '/openapi.json',

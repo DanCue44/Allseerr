@@ -58,6 +58,9 @@ export interface NoBookEndsSyncJob {
 export interface NoBookEndsSyncEreaderLogin {
   username: string;
   password: string;
+  // New books a week the e-reader may download, 0 while that is off.
+  // Sync servers from before 1.10.0 do not say.
+  booksPerWeek: number;
 }
 
 export interface NoBookEndsSyncBulkResult {
@@ -158,13 +161,18 @@ class NoBookEndsSyncAPI {
       '/api/v1/ereader/connect',
       { apiKey }
     );
-    const { username, password } = response.data ?? {};
+    const { username, password, booksPerWeek } = response.data ?? {};
 
     if (!username || !password) {
       throw new Error('Unexpected answer to /api/v1/ereader/connect');
     }
 
-    return { username, password };
+    return {
+      username,
+      password,
+      booksPerWeek:
+        typeof booksPerWeek === 'number' && booksPerWeek > 0 ? booksPerWeek : 0,
+    };
   }
 
   /**

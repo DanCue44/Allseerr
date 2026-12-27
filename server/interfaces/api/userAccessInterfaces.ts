@@ -230,6 +230,8 @@ export interface EreaderLogin {
   address: string;
   username: string;
   password: string;
+  // The library the e-reader can download books from, when that is on
+  library?: { address: string; booksPerWeek: number };
 }
 
 export interface ReadingAppSetupResult {

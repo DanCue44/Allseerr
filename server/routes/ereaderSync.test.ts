@@ -36,6 +36,7 @@ let syncUrl: string;
 // What the fake Sync server says and was asked
 let ereaderSync: unknown = true;
 let connectStatus = 200;
+let booksPerWeek: unknown;
 let capabilityCalls = 0;
 let connects: { apiKey?: string }[] = [];
 
@@ -74,7 +75,11 @@ before(async () => {
       res.status(connectStatus).json({ reason: 'wrong_sign_in' });
       return;
     }
-    res.json({ username: 'demo', password: `reader-${connects.length}` });
+    res.json({
+      username: 'demo',
+      password: `reader-${connects.length}`,
+      booksPerWeek,
+    });
   });
   sync = fake.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => sync.once('listening', resolve));
@@ -95,6 +100,7 @@ beforeEach(() => {
   abs.server.version = '2.37.1';
   ereaderSync = true;
   connectStatus = 200;
+  booksPerWeek = undefined;
   capabilityCalls = 0;
   connects = [];
   resetEreaderSync();
@@ -199,6 +205,19 @@ describe('connecting an e-reader', () => {
       JSON.stringify([res.body, list.body]).includes(abs.apiKeys[0].key),
       false
     );
+  });
+
+  it('gives the library address when the e-reader may download books', async () => {
+    booksPerWeek = 2;
+    const { path, agent } = await readyDemo();
+
+    assert.deepEqual((await agent.post(path)).body.library, {
+      address: 'https://sync.example.com/opds',
+      booksPerWeek: 2,
+    });
+
+    booksPerWeek = 0;
+    assert.equal('library' in (await agent.post(path)).body, false);
   });
 
   it('works through the address Allseerr serves NoBookEnds Sync under', async () => {

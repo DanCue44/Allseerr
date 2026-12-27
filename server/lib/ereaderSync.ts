@@ -48,6 +48,12 @@ export const getEreaderAddress = (): string | null => {
 };
 
 /**
+ * The address of the library an e-reader downloads books from
+ */
+const getEreaderLibraryAddress = (): string =>
+  `${getNoBookEndsSyncPublicUrl()}/opds`;
+
+/**
  * Whether people can connect an e-reader: the Sync server has an address
  * and its admin turned e-reader sync on
  */
@@ -94,16 +100,21 @@ export const connectEreader = async (user: User): Promise<EreaderLogin> => {
 
   try {
     const apiKey = await audiobookshelfKeyOf(user);
-    const login: NoBookEndsSyncEreaderLogin = await new NoBookEndsSyncAPI({
-      url,
-    }).connectEreader(apiKey);
+    const { booksPerWeek, ...login }: NoBookEndsSyncEreaderLogin =
+      await new NoBookEndsSyncAPI({ url }).connectEreader(apiKey);
 
     logger.info('Connected an e-reader', {
       label: 'NoBookEnds Sync',
       userId: user.id,
     });
 
-    return { address, ...login };
+    return {
+      address,
+      ...login,
+      ...(booksPerWeek
+        ? { library: { address: getEreaderLibraryAddress(), booksPerWeek } }
+        : {}),
+    };
   } catch (e) {
     if (e instanceof ReadingAppError) {
       throw e;
