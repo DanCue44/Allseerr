@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.33 - 2026-12-26
+
+### Added
+
+- Choose whether new accounts may download files. User Access has a new switch, "Let new accounts download files", for Audiobookshelf, Kavita, Komga and Grimmory. It is on by default. When it is off, new accounts can read and listen but not download; accounts people already have stay as they are. "Can download files" in a person's dialog allows or stops one person per app.
+
 ## 3.5.2.32 - 2026-12-25
 
 ### Added
