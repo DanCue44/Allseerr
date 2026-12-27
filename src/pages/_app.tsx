@@ -195,6 +195,7 @@ const CoreApp: Omit<NextAppComponentType, 'origGetInitialProps'> = ({
     router.pathname.match(/(login|setup|resetpassword)/) ||
     // The page the NoBookEnds app opens to connect stands on its own, and
     // so do the pages apps open to sign in with Allseerr and invite links
+    router.pathname === '/link' ||
     router.pathname.startsWith('/nobookends/') ||
     router.pathname.startsWith('/signin/') ||
     router.pathname.startsWith('/invite/')

@@ -28,8 +28,15 @@ describe('getSafeNextPath', () => {
     assert.equal(getSafeNextPath('/signin'), null);
   });
 
+  it('allows the page for the code an app shows', () => {
+    assert.equal(getSafeNextPath('/link'), '/link');
+    assert.equal(getSafeNextPath('/link?code=7KQM'), '/link?code=7KQM');
+  });
+
   it('refuses pages that are not on the allowlist', () => {
     for (const value of [
+      '/links',
+      '/link/other',
       '/',
       '/settings',
       '/nobookends',

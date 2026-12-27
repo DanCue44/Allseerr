@@ -5,6 +5,9 @@
  */
 const NEXT_PATH_PREFIXES = ['/nobookends/', '/signin/', '/invite/'];
 
+// The page where people enter the code an app shows
+const NEXT_PATHS = ['/link'];
+
 const NEXT_MAX_LENGTH = 512;
 
 // Kept for the tab while a sign in method leaves the login page
@@ -14,7 +17,8 @@ const NEXT_STORAGE_KEY = 'allseerr-login-next';
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 const isSafePath = (path: string): boolean =>
-  NEXT_PATH_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
+  (NEXT_PATHS.includes(path) ||
+    NEXT_PATH_PREFIXES.some((prefix) => path.startsWith(prefix))) &&
   !path.includes('//') &&
   !path.includes('\\') &&
   !path.split('/').some((segment) => segment === '..' || segment === '.');

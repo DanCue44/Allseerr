@@ -22,6 +22,7 @@ import {
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import { checkAvatarChanged } from '@server/routes/avatarproxy';
+import deviceLinkRoutes from '@server/routes/deviceLink';
 import { ApiError } from '@server/types/error';
 import { getAppVersion } from '@server/utils/appVersion';
 import { getHostname } from '@server/utils/getHostname';
@@ -215,6 +216,8 @@ authRoutes.post<
     }
   }
 );
+
+authRoutes.use('/link', deviceLinkRoutes);
 
 /**
  * What an invite link opens, shown before signing in

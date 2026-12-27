@@ -10466,6 +10466,167 @@ paths:
                     type: string
         '429':
           description: Too many tries
+  /auth/link:
+    post:
+      summary: Get a code to sign an app in with
+      description: |
+        For an app on a phone, TV or other device. The app shows `code` and `linkUrl`, the person opens that page on any device, signs in and enters the code, and the app asks `POST /auth/link/poll` for the answer. A code works for 15 minutes and once. At most 10 codes a minute from one address.
+      security: []
+      tags:
+        - auth
+        - nobookends
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                app:
+                  type: string
+                  enum: [nobookends]
+                device:
+                  type: string
+                  description: The device name shown to the person
+                  example: 'iPhone 16'
+              required:
+                - app
+      responses:
+        '201':
+          description: A code
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: '7KQM'
+                  secret:
+                    type: string
+                    description: Kept by the app, to ask for the answer
+                  linkUrl:
+                    type: string
+                    example: 'https://request.example.com/link'
+                  expiresIn:
+                    type: number
+                    description: Seconds until the code runs out
+                    example: 900
+                  interval:
+                    type: number
+                    description: Seconds to wait between questions
+                    example: 3
+        '400':
+          description: Unknown app
+        '409':
+          description: The app cannot be connected here
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    enum: [unavailable, no_app_url]
+                  message:
+                    type: string
+        '429':
+          description: Too many tries, or too many codes waiting
+  /auth/link/poll:
+    post:
+      summary: Ask whether a code was entered
+      description: Answers `approved` or `denied` once. No session cookie is set.
+      security: []
+      tags:
+        - auth
+        - nobookends
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                secret:
+                  type: string
+              required:
+                - secret
+      responses:
+        '200':
+          description: Where the code stands
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [pending, denied, approved]
+                  appUrl:
+                    type: string
+                    description: Only when approved. The app handles it like the result of the connect page.
+                    example: 'nobookends://connect#abs=https%3A%2F%2Fbooks.example.com&allseerr=https%3A%2F%2Frequest.example.com&key=asu_...'
+        '404':
+          description: The code ran out or was already used
+        '429':
+          description: Too many tries
+  /auth/link/{code}:
+    parameters:
+      - in: path
+        name: code
+        required: true
+        schema:
+          type: string
+        example: '7KQM'
+    get:
+      summary: What is waiting with a code
+      description: Shown to the signed in person before they allow it. Upper and lower case are the same.
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The app and device
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: '7KQM'
+                  app:
+                    type: string
+                    example: NoBookEnds
+                  device:
+                    type: string
+                    nullable: true
+                    example: 'iPhone 16'
+        '404':
+          description: No app is waiting with this code
+        '429':
+          description: Too many wrong codes
+    post:
+      summary: Sign the app in, or turn it down
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow:
+                  type: boolean
+              required:
+                - allow
+      responses:
+        '204':
+          description: Answered
+        '404':
+          description: No app is waiting with this code
+        '429':
+          description: Too many wrong codes
   /auth/invite/{token}:
     get:
       summary: Describe an invite link
