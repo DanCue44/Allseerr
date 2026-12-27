@@ -26,6 +26,11 @@ import {
   getDiscovery,
 } from '@server/lib/stack/discovery';
 import {
+  checkStackHealth,
+  fixStackHealth,
+  getStackHealth,
+} from '@server/lib/stack/health';
+import {
   ArrReadError,
   inspectArr,
   inspectProwlarr,
@@ -50,7 +55,8 @@ import { Router } from 'express';
 /**
  * "Connect your stack": finding the apps of a media stack, reading how they
  * are set up, checking the recommended settings, and turning on what the
- * admin ticked. Only `/apply` and `/changes/:changeId/undo` change anything.
+ * admin ticked. Only `/apply`, `/health/fix` and `/changes/:changeId/undo`
+ * change anything in an app.
  * Admin only, like all of /settings.
  */
 
@@ -509,6 +515,55 @@ export const createStackRoutes = (options: StackRouteOptions = {}): Router => {
       }
     }
   );
+
+  /**
+   * How every connected app was doing at the last check. Checks them first
+   * when there has not been one since the start.
+   */
+  stackRoutes.get('/health', async (_req, res, next) => {
+    try {
+      const health = getStackHealth();
+      return res
+        .status(200)
+        .json(health.checkedAt ? health : await checkStackHealth());
+    } catch (e) {
+      return requestError(e, next, 'Failed to check your apps.');
+    }
+  });
+
+  /** Checks every connected app now */
+  stackRoutes.post('/health', async (_req, res, next) => {
+    try {
+      return res.status(200).json(await checkStackHealth());
+    } catch (e) {
+      return requestError(e, next, 'Failed to check your apps.');
+    }
+  });
+
+  /**
+   * Turns on what a problem offers a fix for, then checks again. What was
+   * changed is in the list of changes, with its Undo.
+   */
+  stackRoutes.post('/health/fix', async (req, res, next) => {
+    try {
+      const outcome = await fixStackHealth(
+        trimmed(req.body?.appId) ?? '',
+        req.body?.fix,
+        req.user && { id: req.user.id, name: req.user.displayName }
+      );
+      if (!outcome) {
+        return next({ status: 404, message: 'That app is not connected.' });
+      }
+      return res.status(200).json({
+        state: outcome.state,
+        reason: outcome.reason,
+        detail: outcome.detail,
+        health: await checkStackHealth(),
+      });
+    } catch (e) {
+      return requestError(e, next, 'Failed to turn that on.');
+    }
+  });
 
   stackRoutes.use(
     '/install',

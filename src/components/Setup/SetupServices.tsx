@@ -71,7 +71,7 @@ const SetupServices = ({ isFinishing, onFinish }: SetupServicesProps) => {
         <Button
           buttonType="primary"
           className={`w-full sm:w-auto sm:px-6 ${rowControl}`}
-          onClick={() => onFinish('/settings/stack')}
+          onClick={() => onFinish('/settings/stack/connect')}
           disabled={isFinishing}
         >
           {intl.formatMessage(

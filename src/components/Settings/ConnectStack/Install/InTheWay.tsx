@@ -34,7 +34,7 @@ const messages = defineMessages(
   {
     title: 'The installer stopped',
     titleExpired: 'The line is too old',
-    services: 'Services',
+    stackPage: 'Stack',
     leadTaken:
       'Nothing was changed. {count, plural, one {Something on your server was} other {# things on your server were}} already in use, so Allseerr picked something else.',
     leadPlace:
@@ -190,8 +190,8 @@ const InTheWay = ({
         { count: taken.length }
       )}
       back={{
-        href: '/settings/services',
-        label: intl.formatMessage(messages.services),
+        href: '/settings/stack',
+        label: intl.formatMessage(messages.stackPage),
       }}
     >
       <div className="mt-5 max-w-[720px]">
@@ -225,7 +225,7 @@ const InTheWay = ({
                             app: app.label,
                           })}{' '}
                           <Link
-                            href="/settings/stack?view=apps"
+                            href="/settings/stack/connect?view=apps"
                             className={linkStyle}
                           >
                             {intl.formatMessage(messages.connect)}

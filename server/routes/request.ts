@@ -63,6 +63,7 @@ import {
   isInterested,
   removeInterest,
 } from '@server/lib/requestInterest';
+import { retryFailedRequest } from '@server/lib/retryRequest';
 import { getAvailableSeasonNumbers } from '@server/lib/seasonRollover';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -1192,30 +1193,19 @@ requestRoutes.post<{
   '/:requestId/retry',
   isAuthenticated(Permission.MANAGE_REQUESTS),
   async (req, res, next) => {
-    const requestRepository = getRepository(MediaRequest);
-    const requestId = Number(req.params.requestId);
-
     try {
-      return await requestLock.dispatch(requestKey(requestId), async () => {
-        const request = await requestRepository.findOneOrFail({
-          where: { id: requestId },
-          relations: { requestedBy: true, modifiedBy: true },
-        });
-
-        if (request.status !== MediaRequestStatus.FAILED) {
-          return next({
-            status: 409,
-            message: 'Only failed requests can be retried.',
-          });
-        }
-
-        // this also triggers updating the parent media's status & sending to *arr
-        request.status = MediaRequestStatus.APPROVED;
-        request.modifiedBy = req.user;
-        await requestRepository.save(request);
-
-        return res.status(200).json(request);
+      const request = await retryFailedRequest(Number(req.params.requestId), {
+        by: req.user,
       });
+
+      if (!request) {
+        return next({
+          status: 409,
+          message: 'Only failed requests can be retried.',
+        });
+      }
+
+      return res.status(200).json(request);
     } catch (e) {
       logger.error('Error processing request retry', {
         label: 'Media Request',

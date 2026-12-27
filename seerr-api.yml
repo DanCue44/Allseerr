@@ -1645,6 +1645,96 @@ components:
         url:
           type: string
           example: 'http://prowlarr:9696'
+    StackHealth:
+      type: object
+      properties:
+        checkedAt:
+          type: string
+          format: date-time
+        apps:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                description: The list it is saved in with its id there, or the kind and address of an app that is not saved in Allseerr
+                example: radarr:0
+              kind:
+                type: string
+                example: radarr
+              label:
+                type: string
+                example: Radarr
+              name:
+                type: string
+                example: Movies
+              url:
+                type: string
+              externalUrl:
+                type: string
+              version:
+                type: string
+              usedBy:
+                type: array
+                description: For an app that is not saved in Allseerr, the apps that use it
+                items:
+                  type: string
+              state:
+                type: string
+                enum: [ok, attention, down, unknown]
+                description: '`unknown` is an app another app uses at an address Allseerr has never got through to'
+              downSince:
+                type: string
+                format: date-time
+                description: The first check that found it down, since Allseerr was started
+              waiting:
+                type: integer
+                description: Requests that are sent again by themselves when it is back
+              resent:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                  at:
+                    type: string
+                    format: date-time
+              problems:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    kind:
+                      type: string
+                      enum:
+                        [
+                          unreachable,
+                          unauthorized,
+                          wrong_address,
+                          app_error,
+                          no_root_folder,
+                          folder_not_in_app,
+                          folder_unreachable,
+                          disk_low,
+                          app_warning,
+                          failed_downloads_off,
+                        ]
+                    severity:
+                      type: string
+                      enum: [error, warning, tip]
+                    folder:
+                      type: string
+                    freeSpace:
+                      type: number
+                    app:
+                      type: string
+                    detail:
+                      type: string
+                    status:
+                      type: integer
+                    fix:
+                      type: string
+                      enum: [failedDownloadHandling]
     StackChange:
       type: object
       description: One change the stack flow made, and can put back
@@ -8363,6 +8453,76 @@ paths:
           description: The apps cannot use that login
         '409':
           description: Nothing is waiting for a login
+  /settings/stack/health:
+    get:
+      summary: How the connected apps are doing
+      description: What the last check found, for every app that is saved in Allseerr and for the Prowlarr and download apps those work with. The first call after a start checks them. No key or password is in it.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackHealth'
+    post:
+      summary: Check the connected apps now
+      description: Reads every app and answers with what was found. Requests that could not be sent while an app was down are sent again when it answers, at most three times each.
+      tags:
+        - settings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackHealth'
+  /settings/stack/health/fix:
+    post:
+      summary: Turn on the fix for a problem
+      description: Makes the one change a problem names in `fix`, writes it down with its Undo in `/settings/stack/changes`, and checks the apps again.
+      tags:
+        - settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appId:
+                  type: string
+                  example: radarr:0
+                fix:
+                  type: string
+                  enum: [failedDownloadHandling]
+              required:
+                - appId
+                - fix
+      responses:
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state:
+                    type: string
+                    enum: [done, already, failed]
+                  reason:
+                    type: string
+                    description: Why it failed, as for `/settings/stack/apply`
+                  detail:
+                    type: string
+                    description: What the app said about it
+                  health:
+                    $ref: '#/components/schemas/StackHealth'
+        '404':
+          description: That app is not connected
+        '409':
+          description: Another change is still being made
   /settings/stack/changes:
     get:
       summary: Everything the stack flow changed

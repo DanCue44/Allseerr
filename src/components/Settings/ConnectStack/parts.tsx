@@ -1,4 +1,4 @@
-import type { StackAppKind } from '@server/lib/stack/apps';
+import type { HealthAppKind } from '@server/lib/stack/health';
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -44,26 +44,37 @@ export const Card = ({
   </section>
 );
 
+/** Apps there is no logo of here: the first letter stands in for it */
+const NO_LOGO = ['bazarr', 'lazylibrarian'];
+
 /** An app's own logo, on a rounded tile. Its name always stands next to it */
 export const AppTile = ({
   kind,
   className = '',
 }: {
-  kind: StackAppKind | 'nobookends';
+  kind: HealthAppKind | 'nobookends';
   className?: string;
 }) => (
   <span
     aria-hidden="true"
     className={`flex h-11 w-11 flex-none items-center justify-center rounded-[14px] bg-as-raised ${className}`}
   >
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img
-      src={`/apps/${kind}.webp`}
-      alt=""
-      width={30}
-      height={30}
-      className="rounded-[7px]"
-    />
+    {NO_LOGO.includes(kind) ? (
+      <span className="text-lg font-extrabold uppercase text-as-ink-muted">
+        {kind.charAt(0)}
+      </span>
+    ) : (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`/apps/${kind}.webp`}
+          alt=""
+          width={30}
+          height={30}
+          className="rounded-[7px]"
+        />
+      </>
+    )}
   </span>
 );
 

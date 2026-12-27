@@ -14,8 +14,10 @@ import type {
 import { clearStackChanges } from '@server/lib/stack/changes';
 import type { DiscoveryResult } from '@server/lib/stack/discovery';
 import { clearDiscoverySessions } from '@server/lib/stack/discovery';
+import { clearStackHealth } from '@server/lib/stack/health';
 import { createStackRoutes } from '@server/routes/settings/stack';
 import {
+  emptyArr,
   startFakeArr,
   startFakeCleanuparr,
   startFakeNzbget,
@@ -763,6 +765,58 @@ describe('stack routes', () => {
       closers.splice(0);
       const gone = await inspect({ username: 'nzbget', password: 'x' });
       assert.strictEqual(gone.status, 502);
+    });
+  });
+
+  describe('/health', () => {
+    beforeEach(() => clearStackHealth());
+
+    it('checks on the first call, again when asked, and turns on a fix', async () => {
+      const sonarr = await started(
+        startFakeArr({
+          ...emptyArr('sonarr', 'sonarr-secret-key'),
+          rootFolders: [{ id: 1, path: '/tv', freeSpace: 4 * 1000 ** 4 }],
+          downloadConfig: {
+            enableCompletedDownloadHandling: true,
+            autoRedownloadFailed: false,
+            autoRedownloadFailedFromInteractiveSearch: false,
+          },
+        })
+      );
+      getSettings().sonarr = [savedSonarr(sonarr.url, 'sonarr-secret-key')];
+      const app = appWith([]);
+
+      const first = await request(app).get('/stack/health');
+      assert.equal(first.status, 200);
+      assert.equal(first.body.apps[0].id, 'sonarr:0');
+      assert.equal(
+        first.body.apps[0].problems[0].fix,
+        'failedDownloadHandling'
+      );
+      assert.ok(!first.text.includes('sonarr-secret-key'));
+
+      // The last answer is kept until somebody asks to check again
+      const kept = await request(app).get('/stack/health');
+      assert.equal(kept.body.checkedAt, first.body.checkedAt);
+
+      const fixed = await request(app)
+        .post('/stack/health/fix')
+        .send({ appId: 'sonarr:0', fix: 'failedDownloadHandling' });
+      assert.equal(fixed.status, 200);
+      assert.equal(fixed.body.state, 'done');
+      assert.deepEqual(fixed.body.health.apps[0].problems, []);
+
+      getSettings().sonarr[0].apiKey = 'another-key';
+      const again = await request(app).post('/stack/health');
+      assert.equal(again.body.apps[0].problems[0].kind, 'unauthorized');
+      assert.ok(!again.text.includes('another-key'));
+    });
+
+    it('answers 404 for an app that is not connected', async () => {
+      const response = await request(appWith([]))
+        .post('/stack/health/fix')
+        .send({ appId: 'radarr:9', fix: 'failedDownloadHandling' });
+      assert.equal(response.status, 404);
     });
   });
 

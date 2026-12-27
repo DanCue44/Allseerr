@@ -36,7 +36,7 @@ const messages = defineMessages(
       'Not everything worked. What did is installed and connected, the rest is below.',
     leadNothing:
       'Not one app could be installed. Nothing of them was left on your server.',
-    services: 'Services',
+    stack: 'Stack',
     first: 'Before your first request',
     firstText:
       '{count, plural, one {Without this,} other {Without these two,}} nothing can be found or downloaded.',
@@ -72,7 +72,7 @@ const Ready = ({
   onLeave,
 }: {
   run: PublicInstallRun;
-  onLeave: (href: '/' | '/settings/stack') => void;
+  onLeave: (href: '/' | '/settings/stack/connect') => void;
 }) => {
   const intl = useIntl();
   const reasonOf = useReasonWords();
@@ -143,8 +143,8 @@ const Ready = ({
         { count: toDo.length }
       )}
       back={{
-        href: '/settings/services',
-        label: intl.formatMessage(messages.services),
+        href: '/settings/stack',
+        label: intl.formatMessage(messages.stack),
       }}
     >
       <div className="mt-5 space-y-3 sm:space-y-3.5">
@@ -308,7 +308,7 @@ const Ready = ({
               )}
               <Button
                 className={`w-full sm:w-auto ${rowControl}`}
-                onClick={() => onLeave('/settings/stack')}
+                onClick={() => onLeave('/settings/stack/connect')}
               >
                 {intl.formatMessage(messages.back)}
               </Button>

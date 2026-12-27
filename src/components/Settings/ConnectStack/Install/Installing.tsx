@@ -23,7 +23,7 @@ const messages = defineMessages(
   'components.Settings.ConnectStack.Install.Installing',
   {
     title: 'Installing your stack',
-    services: 'Services',
+    stack: 'Stack',
     working: 'Your server is working on it',
     workingText:
       'You can leave this page, it carries on by itself. Downloading the apps takes the longest.',
@@ -119,8 +119,8 @@ const Installing = ({
     <Frame
       title={intl.formatMessage(messages.title)}
       back={{
-        href: '/settings/services',
-        label: intl.formatMessage(messages.services),
+        href: '/settings/stack',
+        label: intl.formatMessage(messages.stack),
       }}
     >
       <div className="mt-5 max-w-[720px] space-y-3 sm:space-y-3.5">

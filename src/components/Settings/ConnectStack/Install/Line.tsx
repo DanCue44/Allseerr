@@ -24,7 +24,7 @@ const messages = defineMessages(
   {
     title: 'One line to paste',
     lead: 'Allseerr cannot create apps on your server by itself, and that is on purpose. You start the installer once, and nothing keeps access afterwards.',
-    services: 'Services',
+    stack: 'Stack',
     open: "Open your server's terminal",
     openUnraid:
       'On your Unraid page, press the terminal button at the top right.',
@@ -152,8 +152,8 @@ const Line = ({
       title={intl.formatMessage(messages.title)}
       lead={intl.formatMessage(messages.lead)}
       back={{
-        href: '/settings/services',
-        label: intl.formatMessage(messages.services),
+        href: '/settings/stack',
+        label: intl.formatMessage(messages.stack),
       }}
     >
       <div className="mt-5 grid items-start gap-3 sm:gap-3.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">

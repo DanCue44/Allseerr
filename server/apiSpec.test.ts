@@ -142,6 +142,8 @@ describe('seerr-api.yml', () => {
       'checks',
       'apply',
       'changes/:changeId/undo',
+      'health',
+      'health/fix',
     ]) {
       app.post(`/api/v1/settings/stack/${route}`, (_req, res) => {
         res.status(200).json({});
@@ -155,7 +157,13 @@ describe('seerr-api.yml', () => {
     app.delete('/api/v1/settings/stack/install', (_req, res) => {
       res.status(204).send();
     });
-    for (const route of ['apply', 'changes', 'install', 'install/script']) {
+    for (const route of [
+      'apply',
+      'changes',
+      'health',
+      'install',
+      'install/script',
+    ]) {
       app.get(`/api/v1/settings/stack/${route}`, (_req, res) => {
         res.status(200).json({});
       });
@@ -612,6 +620,28 @@ describe('seerr-api.yml', () => {
       200,
       stackEnvironment.body.message
     );
+
+    const stackHealth = await request(app).get('/api/v1/settings/stack/health');
+    assert.strictEqual(stackHealth.status, 200, stackHealth.body.message);
+
+    const stackHealthCheck = await request(app).post(
+      '/api/v1/settings/stack/health'
+    );
+    assert.strictEqual(
+      stackHealthCheck.status,
+      200,
+      stackHealthCheck.body.message
+    );
+
+    const stackHealthFix = await request(app)
+      .post('/api/v1/settings/stack/health/fix')
+      .send({ appId: 'radarr:0', fix: 'failedDownloadHandling' });
+    assert.strictEqual(stackHealthFix.status, 200, stackHealthFix.body.message);
+
+    const stackHealthNoFix = await request(app)
+      .post('/api/v1/settings/stack/health/fix')
+      .send({ appId: 'radarr:0', fix: 'something' });
+    assert.strictEqual(stackHealthNoFix.status, 400);
 
     // Looking for apps needs no body at all
     const stackDiscover = await request(app).post(

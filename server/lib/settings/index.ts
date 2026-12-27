@@ -862,6 +862,7 @@ export type JobId =
   | 'user-access-sync'
   | 'nobookends-directory'
   | 'request-not-found'
+  | 'stack-health'
   | 'private-books-sync';
 
 export interface AllSettings {
@@ -1212,6 +1213,9 @@ class Settings {
         },
         'request-not-found': {
           schedule: '0 20 7 * * *',
+        },
+        'stack-health': {
+          schedule: '30 */10 * * * *',
         },
         'private-books-sync': {
           schedule: '0 */10 * * * *',

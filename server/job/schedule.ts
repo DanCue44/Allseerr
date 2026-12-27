@@ -30,6 +30,11 @@ import { radarrScanner } from '@server/lib/scanners/radarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
 import { getSettings, resolveBookService } from '@server/lib/settings';
+import {
+  checkStackHealth,
+  hasStackApps,
+  isStackHealthRunning,
+} from '@server/lib/stack/health';
 import { isSyncRunning, syncEveryone } from '@server/lib/userAccess';
 import watchedSync from '@server/lib/watchedsync';
 import watchlistSync from '@server/lib/watchlistsync';
@@ -623,6 +628,32 @@ export const startJobs = (): void => {
     }),
     running: () => requestNotFoundJob.running,
     inUse: () => !!getSettings().main.requestNotFound?.enabled,
+  });
+
+  // Checks the apps of the stack, and sends requests again that could not be
+  // sent because their app was down
+  scheduledJobs.push({
+    id: 'stack-health',
+    name: 'Stack Health Check',
+    type: 'process',
+    interval: 'minutes',
+    cronSchedule: jobs['stack-health'].schedule,
+    job: schedule.scheduleJob(jobs['stack-health'].schedule, () => {
+      if (!hasStackApps()) {
+        return;
+      }
+      logger.debug('Starting scheduled job: Stack Health Check', {
+        label: 'Jobs',
+      });
+      checkStackHealth().catch((e) => {
+        logger.error('Failed to check the stack', {
+          label: 'Jobs',
+          errorMessage: e.message,
+        });
+      });
+    }),
+    running: () => isStackHealthRunning(),
+    inUse: hasStackApps,
   });
 
   logger.info('Scheduled jobs loaded', { label: 'Jobs' });

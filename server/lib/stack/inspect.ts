@@ -185,6 +185,8 @@ export interface StackRootFolder {
   path: string;
   accessible: boolean;
   freeSpace: number;
+  /** The app does not know how much is free, and `freeSpace` is 0 */
+  freeSpaceUnknown?: boolean;
   /** Chaptarr and Talearr: 0 both formats, 1 audiobooks, 2 ebooks */
   folderType?: number;
   ebook?: StackFormatDefaults;
@@ -417,6 +419,9 @@ export const inspectArr = async (
             path,
             accessible: item.accessible !== false,
             freeSpace: asNumber(item.freeSpace) ?? 0,
+            ...(asNumber(item.freeSpace) === undefined
+              ? { freeSpaceUnknown: true }
+              : {}),
             ...(folderType !== undefined ? { folderType } : {}),
             ...(ebook ? { ebook } : {}),
             ...(audiobook ? { audiobook } : {}),

@@ -82,6 +82,8 @@ const jobDescriptions: { [jobId: string]: MessageDescriptor } = defineMessages(
       'Keeps this server listed in the NoBookEnds directory for Sign in with Plex.',
     'request-not-found':
       'Marks approved requests that found nothing for the set number of days as not found.',
+    'stack-health':
+      'Checks that the connected apps answer, for the Stack page, and sends requests again that failed because their app was down.',
     'private-books-sync':
       'Hides private books in Audiobookshelf from everyone who has not requested them.',
     'grimmory-scan':
@@ -165,6 +167,7 @@ const messages: { [messageName: string]: MessageDescriptor } = defineMessages(
     'user-access-sync': 'User Access Sync',
     'nobookends-directory': 'NoBookEnds Directory',
     'request-not-found': 'Request Not Found Check',
+    'stack-health': 'Stack Health Check',
     'private-books-sync': 'Private Books Sync',
     'grimmory-scan': 'Grimmory Scan',
     editJobSchedule: 'Modify Job',

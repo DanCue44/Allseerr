@@ -18,7 +18,7 @@ const LONGEST_PAUSE = 5 * 60 * 1000;
 // outage; a service that is really down refuses every request.
 const BUSY_ANSWERS_BEFORE_PAUSE = 6;
 
-const NETWORK_ERROR_CODES = new Set([
+export const NETWORK_ERROR_CODES = new Set([
   'ECONNREFUSED',
   'ECONNRESET',
   'ENOTFOUND',

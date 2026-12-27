@@ -301,7 +301,7 @@ const Extras = ({
       {hasChanges && (
         <p className={`mt-1 sm:mt-3 ${bodyText}`}>
           <Link
-            href="/settings/stack?view=changes"
+            href="/settings/stack/connect?view=changes"
             shallow
             className={linkStyle}
           >

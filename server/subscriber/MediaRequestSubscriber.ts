@@ -66,6 +66,7 @@ import {
   requestAbridgedRecording,
   sendRecordingToTalearr,
 } from '@server/lib/talearrRecordings';
+import { noteFailedSend } from '@server/lib/unsentRequests';
 import { isRestricted } from '@server/lib/userAccess/ageLimits';
 import { notifyWatchlistUsers } from '@server/lib/watchlistNotifications';
 import logger from '@server/logger';
@@ -815,7 +816,9 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
                 : ['externalServiceId', 'externalServiceSlug', 'serviceId']
             );
           })
-          .catch(async () => {
+          .catch(async (e) => {
+            noteFailedSend(entity.id, e);
+
             try {
               const requestRepository = getRepository(MediaRequest);
 
@@ -874,6 +877,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         if (media) {
           entity.status = MediaRequestStatus.FAILED;
           await requestRepository.save(entity);
+          noteFailedSend(entity.id, e);
 
           logger.warn(
             'Failed to send movie request to Radarr due to connection or configuration error, marking status as FAILED',
@@ -1219,7 +1223,9 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
                 : ['externalServiceId', 'externalServiceSlug', 'serviceId']
             );
           })
-          .catch(async () => {
+          .catch(async (e) => {
+            noteFailedSend(entity.id, e);
+
             try {
               const requestRepository = getRepository(MediaRequest);
 
@@ -1279,6 +1285,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         if (media) {
           entity.status = MediaRequestStatus.FAILED;
           await requestRepository.save(entity);
+          noteFailedSend(entity.id, e);
 
           logger.warn(
             'Failed to send series request to Sonarr due to connection or configuration error, marking status as FAILED',
@@ -1531,7 +1538,9 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
             'serviceId',
           ]);
         })
-        .catch(async () => {
+        .catch(async (e) => {
+          noteFailedSend(entity.id, e);
+
           try {
             const requestRepository = getRepository(MediaRequest);
 
@@ -1582,6 +1591,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       if (media) {
         entity.status = MediaRequestStatus.FAILED;
         await requestRepository.save(entity);
+        noteFailedSend(entity.id, e);
 
         logger.warn(
           'Failed to send album request to Lidarr due to connection or configuration error, marking status as FAILED',
@@ -1699,6 +1709,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           }
         })
         .catch(async (e) => {
+          noteFailedSend(entity.id, e);
+
           try {
             const requestRepository = getRepository(MediaRequest);
 
@@ -1752,6 +1764,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       if (media) {
         entity.status = MediaRequestStatus.FAILED;
         await requestRepository.save(entity);
+        noteFailedSend(entity.id, e);
 
         logger.warn(
           'Failed to send book request to LazyLibrarian due to connection or configuration error, marking status as FAILED',
@@ -1983,6 +1996,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           }
         })
         .catch(async (e) => {
+          noteFailedSend(entity.id, e);
+
           try {
             const requestRepository = getRepository(MediaRequest);
 
@@ -2036,6 +2051,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       if (media) {
         entity.status = MediaRequestStatus.FAILED;
         await requestRepository.save(entity);
+        noteFailedSend(entity.id, e);
 
         logger.warn(
           'Failed to send book request to Chaptarr due to connection or configuration error, marking status as FAILED',
@@ -2140,6 +2156,8 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           await saveServiceColumns(latest, ['serviceId', 'externalServiceId']);
         })
         .catch(async (e) => {
+          noteFailedSend(entity.id, e);
+
           try {
             if (entity.status !== MediaRequestStatus.FAILED) {
               entity.status = MediaRequestStatus.FAILED;
@@ -2188,6 +2206,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       if (media) {
         entity.status = MediaRequestStatus.FAILED;
         await manager.getRepository(MediaRequest).save(entity);
+        noteFailedSend(entity.id, e);
 
         logger.warn(
           'Failed to send comic request to Talearr due to connection or configuration error, marking status as FAILED',

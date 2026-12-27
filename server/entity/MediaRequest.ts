@@ -1934,7 +1934,8 @@ export class MediaRequest {
   public comicVolumes?: number[] | null;
 
   // Not stored. Set on a request made as part of a bulk request, which
-  // sends one summary notification instead of one per request.
+  // sends one summary notification instead of one per request, and on one
+  // that is sent again by itself, which was approved before.
   public skipNotification?: boolean;
 
   constructor(init?: Partial<MediaRequest>) {
@@ -1981,6 +1982,10 @@ export class MediaRequest {
    */
   @AfterUpdate()
   public async notifyApprovedOrDeclined(autoApproved = false): Promise<void> {
+    if (this.skipNotification) {
+      return;
+    }
+
     if (
       this.status === MediaRequestStatus.APPROVED ||
       this.status === MediaRequestStatus.DECLINED

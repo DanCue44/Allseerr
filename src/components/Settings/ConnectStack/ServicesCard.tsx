@@ -28,7 +28,7 @@ const ServicesCard = () => {
           {intl.formatMessage(messages.cardText)}
         </p>
       </div>
-      <Link href="/settings/stack" passHref legacyBehavior>
+      <Link href="/settings/stack/connect" passHref legacyBehavior>
         <Button
           as="a"
           buttonType="primary"

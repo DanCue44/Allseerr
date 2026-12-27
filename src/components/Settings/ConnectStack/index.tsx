@@ -48,7 +48,7 @@ import useWords from './useWords';
 
 const messages = defineMessages('components.Settings.ConnectStack', {
   connectStack: 'Connect your stack',
-  services: 'Services',
+  stack: 'Stack',
   lead: 'Allseerr looked on this server and picked a setup. Change anything you like, then press the button once.',
   leadLooking:
     'Allseerr is looking for your apps on this server. It only reads, nothing is changed.',
@@ -81,8 +81,7 @@ const messages = defineMessages('components.Settings.ConnectStack', {
     '{apps} still {count, plural, one {needs its API key} other {need their API keys}}.',
   stillMissing: '{apps} {count, plural, one {was} other {were}} not found.',
   stillNothing: 'Nothing. Your stack is connected.',
-  comeBack:
-    'Come back to Settings, Services any time to run these checks again.',
+  comeBack: 'Settings, Stack shows how your apps are doing from now on.',
   backToServices: 'Back to Services',
   backToSetup: 'Back to your apps',
   makeRequest: 'Make a request',
@@ -100,8 +99,8 @@ const messages = defineMessages('components.Settings.ConnectStack', {
 
 type Run = StackApplyRun | { running: false; steps: StackApplyStep[] };
 
-const CHANGES_VIEW = '/settings/stack?view=changes';
-const INSTALL_VIEW = '/settings/stack?view=install';
+const CHANGES_VIEW = '/settings/stack/connect?view=changes';
+const INSTALL_VIEW = '/settings/stack/connect?view=install';
 
 /** As long as the server remembers a search, so it can still be tried again */
 const RECENT = 15 * 60 * 1000;
@@ -276,7 +275,7 @@ const ConnectStack = () => {
   };
 
   const backToSetup = () =>
-    void router.push('/settings/stack', undefined, { shallow: true });
+    void router.push('/settings/stack/connect', undefined, { shallow: true });
 
   // NZBGet's row says what its password is for
   const waitingFor = (app: DiscoveredApp) => {
@@ -389,8 +388,8 @@ const ConnectStack = () => {
       title={intl.formatMessage(messages.connectStack)}
       lead={lead && intl.formatMessage(lead)}
       back={{
-        href: '/settings/services',
-        label: intl.formatMessage(messages.services),
+        href: '/settings/stack',
+        label: intl.formatMessage(messages.stack),
       }}
     >
       {view === 'working' && run?.running && (

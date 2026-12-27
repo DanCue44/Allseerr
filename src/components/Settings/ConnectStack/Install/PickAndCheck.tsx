@@ -43,7 +43,7 @@ const messages = defineMessages(
     lead: 'Allseerr found no apps on this server, so it can install them for you. Pick what you want to request, check the list, then press the button once.',
     leadApps:
       'Check the list, then press the button once. Your other apps stay as they are.',
-    services: 'Services',
+    stack: 'Stack',
     back: 'Connect your stack',
     what: 'What do you want to request?',
     whatText: 'Turn off what you do not need.',
@@ -163,11 +163,11 @@ const PickAndCheck = ({
       back={
         empty
           ? {
-              href: '/settings/services',
-              label: intl.formatMessage(messages.services),
+              href: '/settings/stack',
+              label: intl.formatMessage(messages.stack),
             }
           : {
-              href: '/settings/stack',
+              href: '/settings/stack/connect',
               label: intl.formatMessage(messages.back),
             }
       }
@@ -348,7 +348,7 @@ const PickAndCheck = ({
         </Button>
         {empty && (
           <Link
-            href="/settings/stack?view=apps"
+            href="/settings/stack/connect?view=apps"
             className="flex min-h-[48px] items-center justify-center rounded-full px-5 text-base font-bold text-as-ink-muted transition hover:text-as-ink sm:min-h-[42px] sm:px-0 sm:text-[14.5px]"
           >
             {intl.formatMessage(messages.haveThem)}

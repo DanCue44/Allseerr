@@ -16,6 +16,7 @@ const messages = defineMessages('components.Settings', {
   menuPlexSettings: 'Plex',
   menuJellyfinSettings: '{mediaServerName}',
   menuServices: 'Services',
+  menuStack: 'Stack',
   menuNoBookEndsSync: 'NoBookEnds Sync',
   menuNetwork: 'Network',
   menuNotifications: 'Notifications',
@@ -68,6 +69,11 @@ const SettingsLayout = ({ children }: SettingsLayoutProps) => {
       text: intl.formatMessage(messages.menuServices),
       route: '/settings/services',
       regex: /^\/settings\/services/,
+    },
+    {
+      text: intl.formatMessage(messages.menuStack),
+      route: '/settings/stack',
+      regex: /^\/settings\/stack/,
     },
     {
       text: intl.formatMessage(messages.menuNoBookEndsSync),
