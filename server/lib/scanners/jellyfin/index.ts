@@ -505,6 +505,11 @@ class JellyfinScanner
             )
           : undefined);
 
+      // The lookup failed and was logged
+      if (releaseGroupId === null) {
+        return;
+      }
+
       if (!releaseGroupId) {
         this.log('No MusicBrainz ID found for album. Skipping.', 'debug', {
           title: metadata.Name,

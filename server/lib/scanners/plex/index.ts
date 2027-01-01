@@ -373,6 +373,10 @@ class PlexScanner
     const releaseGroupId =
       existing?.mbId ?? (await this.resolveReleaseGroupId(mbId));
 
+    if (!releaseGroupId) {
+      return;
+    }
+
     await this.processMusic(releaseGroupId, {
       mediaAddedAt: new Date(plexitem.addedAt * 1000),
       ratingKey: plexitem.ratingKey,

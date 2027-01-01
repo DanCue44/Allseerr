@@ -1,4 +1,4 @@
-import MusicBrainz from '@server/api/musicbrainz';
+import MusicBrainz, { describeMusicBrainzError } from '@server/api/musicbrainz';
 import TheMovieDb from '@server/api/themoviedb';
 import {
   MediaRequestStatus,
@@ -835,17 +835,27 @@ class BaseScanner<T> {
   /**
    * Media servers tag albums with the MusicBrainz id of a release, while
    * Seerr keys albums on their release group. Ids that are not a release
-   * are taken to be a release group already.
+   * are taken to be a release group already. Null when MusicBrainz could not
+   * be asked, the album is then left for the next scan.
    */
-  protected async resolveReleaseGroupId(mbId: string): Promise<string> {
+  protected async resolveReleaseGroupId(mbId: string): Promise<string | null> {
     try {
       const releaseGroupId = await this.musicbrainz.getReleaseGroup({
         releaseId: mbId,
       });
 
       return releaseGroupId ?? mbId;
-    } catch {
-      return mbId;
+    } catch (e) {
+      if (describeMusicBrainzError(e, 'release').status === 404) {
+        return mbId;
+      }
+
+      this.log(
+        'Could not look up the release group of an album. Skipping until the next scan.',
+        'warn',
+        { mbId, errorMessage: e.message }
+      );
+      return null;
     }
   }
 

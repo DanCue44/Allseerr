@@ -49,11 +49,16 @@ mock.method(
 );
 mock.method(PlexAPI.prototype, 'getRecentlyAdded', async () => libraryItems);
 
+let musicBrainzError: string | undefined;
+
 // Plex tags albums with a release, which MusicBrainz maps to its group
 const getReleaseGroup = mock.method(
   MusicBrainz.prototype,
   'getReleaseGroup',
   async ({ releaseId }: { releaseId: string }) => {
+    if (musicBrainzError) {
+      throw new Error(musicBrainzError);
+    }
     if (releaseId === RELEASE_MBID) {
       return RELEASE_GROUP_MBID;
     }
@@ -66,6 +71,7 @@ setupTestDb();
 describe('Plex Scanner, music', () => {
   beforeEach(() => {
     getReleaseGroup.mock.resetCalls();
+    musicBrainzError = undefined;
     contentsOptions = [];
     libraryItems = [];
     getSettings().plex.libraries = [
@@ -143,5 +149,30 @@ describe('Plex Scanner, music', () => {
     await runWithMockTimers(() => plexFullScanner.run());
 
     assert.strictEqual(getReleaseGroup.mock.callCount(), 0);
+  });
+
+  it('leaves an album for the next scan while MusicBrainz cannot be asked', async () => {
+    const mediaRepository = getRepository(Media);
+    libraryItems = [fakeAlbum('101', RELEASE_MBID)];
+
+    for (const reason of [
+      'Request failed with status code 503',
+      'https://musicbrainz.org is not answering, trying again in 30s',
+      'timeout of 10000ms exceeded',
+    ]) {
+      musicBrainzError = `[MusicBrainz] Failed to fetch release group: ${reason}`;
+      await runWithMockTimers(() => plexFullScanner.run());
+
+      assert.strictEqual(await mediaRepository.count(), 0, reason);
+    }
+
+    musicBrainzError = undefined;
+    await runWithMockTimers(() => plexFullScanner.run());
+
+    const albums = await mediaRepository.find();
+    assert.deepStrictEqual(
+      albums.map((album) => album.mbId),
+      [RELEASE_GROUP_MBID]
+    );
   });
 });
