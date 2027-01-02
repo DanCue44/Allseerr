@@ -664,4 +664,44 @@ describe('Jellyfin Scanner, music', () => {
       { releaseId: RELEASE_MBID },
     ]);
   });
+
+  it('leaves an album for the next scan while MusicBrainz cannot be asked', async () => {
+    let busy = true;
+    const getReleaseGroup = mock.method(
+      MusicBrainz.prototype,
+      'getReleaseGroup',
+      async () => {
+        if (busy) {
+          throw new Error(
+            '[MusicBrainz] Failed to fetch release group: Request failed with status code 503'
+          );
+        }
+        return RELEASE_GROUP_MBID;
+      }
+    );
+    const mediaRepository = getRepository(Media);
+
+    getLibraryContentsImpl = async () => [fakeAlbumItem('jf-album-1')];
+    getItemDataImpl = async (id: string) => ({
+      ...fakeAlbumItem(id),
+      DateCreated: '2024-01-01T00:00:00Z',
+      ProviderIds: { MusicBrainzAlbum: RELEASE_MBID },
+    });
+
+    try {
+      await runWithMockTimers(() => jellyfinFullScanner.run());
+      assert.strictEqual(await mediaRepository.count(), 0);
+
+      busy = false;
+      await runWithMockTimers(() => jellyfinFullScanner.run());
+    } finally {
+      getReleaseGroup.mock.restore();
+    }
+
+    const albums = await mediaRepository.find();
+    assert.deepStrictEqual(
+      albums.map((album) => album.mbId),
+      [RELEASE_GROUP_MBID]
+    );
+  });
 });
