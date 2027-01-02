@@ -1,6 +1,7 @@
 import Header from '@app/components/Common/Header';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
+import MusicUnavailable from '@app/components/Search/MusicUnavailable';
 import useComicsEnabled from '@app/hooks/useComicsEnabled';
 import useHiddenMediaTypes from '@app/hooks/useHiddenMediaTypes';
 import useSearchResults from '@app/hooks/useSearchResults';
@@ -52,6 +53,7 @@ const Search = () => {
     isReachingEnd,
     titles,
     fetchMore,
+    musicUnavailable,
     error,
   } = useSearchResults<
     | MovieResult
@@ -127,9 +129,11 @@ const Search = () => {
           ))}
         </div>
       </div>
+      {musicUnavailable && <MusicUnavailable />}
       <ListView
         items={titles}
-        isEmpty={isEmpty}
+        // The notice above says why there is nothing
+        isEmpty={isEmpty && !(musicUnavailable && searchType === 'music')}
         isLoading={
           isLoadingInitialData || (isLoadingMore && (titles?.length ?? 0) > 0)
         }

@@ -2023,6 +2023,8 @@
   "components.ScanHealthAlert.lastSuccessNever": "Last success: none since Allseerr started",
   "components.ScanHealthAlert.openSettings": "Open {service} settings",
   "components.ScanHealthAlert.scansFailing": "{service} scans are failing: {reason}.",
+  "components.Search.MusicUnavailable.description": "MusicBrainz is busy or not answering, so albums and artists may be missing. Try again in a few minutes.",
+  "components.Search.MusicUnavailable.title": "Music search isn't working right now",
   "components.Search.comics": "Comics",
   "components.Search.search": "Search",
   "components.Search.searchresults": "Search Results",

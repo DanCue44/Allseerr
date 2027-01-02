@@ -1,6 +1,7 @@
 import { AmbientPageHeader, PillTabs } from '@app/components/Allseerr/ListPage';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
+import MusicUnavailable from '@app/components/Search/MusicUnavailable';
 import useComicsEnabled from '@app/hooks/useComicsEnabled';
 import useHiddenMediaTypes from '@app/hooks/useHiddenMediaTypes';
 import useSearchResults from '@app/hooks/useSearchResults';
@@ -101,6 +102,7 @@ const AmbientSearch = () => {
     isReachingEnd,
     titles,
     fetchMore,
+    musicUnavailable,
     error,
   } = useSearchResults<SearchResult>(
     typeof router.query.query === 'string' ? router.query.query : undefined,
@@ -183,9 +185,13 @@ const AmbientSearch = () => {
           tabs={tabs}
         />
       </div>
+      {musicUnavailable && (searchType === 'all' || searchType === 'music') && (
+        <MusicUnavailable />
+      )}
       <ListView
         items={results}
-        isEmpty={noResults}
+        // The notice above says why there is nothing
+        isEmpty={noResults && !(musicUnavailable && searchType === 'music')}
         isLoading={isLoading}
         isReachingEnd={isReachingEnd}
         onScrollBottom={fetchMore}

@@ -13307,6 +13307,9 @@ paths:
                         - $ref: '#/components/schemas/BookResult'
                         - $ref: '#/components/schemas/AuthorResult'
                         - $ref: '#/components/schemas/NarratorResult'
+                  musicUnavailable:
+                    type: boolean
+                    description: True when MusicBrainz did not answer the music part of the search, so albums and artists may be missing
   /search/keyword:
     get:
       summary: Search for keywords

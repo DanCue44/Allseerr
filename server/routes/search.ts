@@ -39,7 +39,9 @@ const searchRoutes = Router();
 const MUSIC_PAGE_SIZE = 20;
 
 /**
- * Searches MusicBrainz for albums and artists, best matches first
+ * Searches MusicBrainz for albums and artists, best matches first. When it
+ * does not answer one of the two, unavailable is set so a page can say so
+ * instead of looking as if nothing was found.
  */
 export const searchMusic = async ({
   query,
@@ -50,18 +52,28 @@ export const searchMusic = async ({
 }): Promise<{
   results: (AlbumResult | ArtistResult)[];
   totalResults: number;
+  unavailable: boolean;
 }> => {
   const musicbrainz = new MusicBrainz();
   const theAudioDb = new TheAudioDb();
   const offset = (page - 1) * MUSIC_PAGE_SIZE;
+  let unavailable = false;
+  const noAnswer = (e: unknown): [] => {
+    unavailable = true;
+    logger.debug('Failed to search for music', {
+      label: 'API',
+      errorMessage: (e as Error).message,
+    });
+    return [];
+  };
 
   const [albums, artists] = await Promise.all([
     musicbrainz
       .searchAlbum({ query, limit: MUSIC_PAGE_SIZE, offset })
-      .catch(() => []),
+      .catch(noAnswer),
     musicbrainz
       .searchArtist({ query, limit: MUSIC_PAGE_SIZE, offset })
-      .catch(() => []),
+      .catch(noAnswer),
   ]);
 
   const albumIds = albums.map((album) => album.id);
@@ -98,6 +110,7 @@ export const searchMusic = async ({
   return {
     results,
     totalResults: results.length,
+    unavailable,
   };
 };
 
@@ -173,17 +186,17 @@ const searchExtras = async (
 ): Promise<{
   results: (ExtraResult | ComicResult)[];
   totalResults: number;
+  musicUnavailable: boolean;
 }> => {
   const settings = getSettings();
   const budget = <T>(promise: Promise<T>): Promise<T | undefined> =>
     withTimeout(promise, ALL_SEARCH_SOURCE_BUDGET_MS).catch(() => undefined);
 
+  const musicShown = shown('music') && settings.lidarr.length > 0;
   const booksShown = shown('book') && !!settings.bookService;
   const [musicResults, bookResults, narratorResults, comicResults] =
     await Promise.all([
-      shown('music') && settings.lidarr.length > 0
-        ? budget(searchMusic({ query }))
-        : undefined,
+      musicShown ? budget(searchMusic({ query })) : undefined,
       booksShown
         ? budget(searchBooks({ query, bookLimit: 10, authorLimit: 3 }))
         : undefined,
@@ -205,6 +218,8 @@ const searchExtras = async (
       (bookResults?.results.length ?? 0) +
       (narratorResults?.length ?? 0) +
       (comicResults?.length ?? 0),
+    // No answer within the budget counts as well
+    musicUnavailable: musicShown && (musicResults?.unavailable ?? true),
   };
 };
 
@@ -246,6 +261,7 @@ searchRoutes.get('/', async (req, res, next) => {
         totalPages: 1,
         totalResults: musicResults.totalResults,
         results: musicResults.results,
+        musicUnavailable: musicResults.unavailable,
       });
     }
 
@@ -282,18 +298,23 @@ searchRoutes.get('/', async (req, res, next) => {
     if (sources === 'extras') {
       const extras = wantsExtras
         ? await searchExtras(queryString, shown)
-        : { results: [], totalResults: 0 };
+        : { results: [], totalResults: 0, musicUnavailable: false };
 
       return res.status(200).json({
         page: 1,
         totalPages: 1,
         totalResults: extras.totalResults,
         results: rankCombinedResults(queryString, extras.results),
+        musicUnavailable: extras.musicUnavailable,
       });
     }
 
     // Started before TMDB is asked, so the slower sources run alongside it
-    const noExtras = { results: [], totalResults: 0 };
+    const noExtras = {
+      results: [],
+      totalResults: 0,
+      musicUnavailable: false,
+    };
     const extrasSearch = wantsExtras
       ? searchExtras(queryString, shown).catch(() => noExtras)
       : Promise.resolve(noExtras);
@@ -341,6 +362,7 @@ searchRoutes.get('/', async (req, res, next) => {
         ),
         ...extras.results,
       ]),
+      musicUnavailable: extras.musicUnavailable,
     });
   } catch (e) {
     logger.debug('Something went wrong retrieving search results', {

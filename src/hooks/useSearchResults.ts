@@ -5,6 +5,9 @@ import type { Results } from '@server/models/Search';
 import { useMemo } from 'react';
 import useSWR from 'swr';
 
+// Set by the server when MusicBrainz did not answer the music part
+type MusicAvailability = { musicUnavailable?: boolean };
+
 type SearchApiType = 'music' | 'book' | 'comic';
 
 /**
@@ -20,7 +23,7 @@ const useSearchResults = <T extends Results>(
   apiType?: SearchApiType
 ) => {
   const combined = !apiType;
-  const discover = useDiscover<T>(
+  const discover = useDiscover<T, MusicAvailability>(
     '/api/v1/search',
     {
       query,
@@ -29,7 +32,9 @@ const useSearchResults = <T extends Results>(
     { hideAvailable: false, hideBlocklisted: false, hideRequested: false }
   );
 
-  const { data: extras, error: extrasError } = useSWR<BaseSearchResult<T>>(
+  const { data: extras, error: extrasError } = useSWR<
+    BaseSearchResult<T> & MusicAvailability
+  >(
     combined && query
       ? `/api/v1/search?page=1&query=${encodeURIExtraParams(
           query
@@ -73,6 +78,8 @@ const useSearchResults = <T extends Results>(
     ...discover,
     titles,
     isEmpty,
+    musicUnavailable: !!(combined ? extras : discover.firstResultData)
+      ?.musicUnavailable,
     // Still loading while the extras are on their way and nothing is shown
     isLoadingInitialData:
       discover.isLoadingInitialData ||
