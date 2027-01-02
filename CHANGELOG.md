@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.36 - 2027-01-02
+
+### Added
+
+- Search now says when music search isn't working. When MusicBrainz is busy or not answering, a notice above the results says albums and artists may be missing, instead of looking as if nothing was found. (#23)
+
 ## 3.5.2.35 - 2026-12-27
 
 ### Added
