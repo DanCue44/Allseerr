@@ -2,6 +2,12 @@
 
 Notable Allseerr changes are listed here, newest first. Versions are the Seerr version Allseerr is based on plus an Allseerr revision (for example 3.5.2.1); Seerr's own changes are in Seerr's release notes.
 
+## 3.5.2.37 - 2027-01-02
+
+### Fixed
+
+- Plex and Jellyfin scans no longer save an album under the wrong id when MusicBrainz can't be reached. The album is skipped and picked up by the next full scan. Albums already saved under a wrong id are not repaired. Thanks to @renefritze. (#24)
+
 ## 3.5.2.36 - 2027-01-02
 
 ### Added
